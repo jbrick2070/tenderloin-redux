@@ -1460,6 +1460,13 @@ func run() -> void:
 	study.active_time_era = "present"
 	require(study.cycle_eatery_guide(0) and study.eatery_guide_idx == 0 and study.info.text.contains("Bowl & Basil Pho Counter") and study.info.text.contains("(fictional)") and not study.info.text.contains("/5"), "cycle_eatery_guide(0) frames the fictional Bowl & Basil Pho Counter, with no made-up rating")
 	require(study.cycle_eatery_guide() and study.eatery_guide_idx == 1 and study.info.text.contains("Saffron Clay-Oven Naan & Curry") and study.info.text.contains("(fictional)"), "cycle_eatery_guide() advances to the fictional Saffron Clay-Oven Naan & Curry")
+	var guided_eatery: int = study.eatery_guide_idx
+	for guide_i in [0, 3, -1, guided_eatery]:
+		study.eatery_guide_idx = guide_i
+		var claim_order: Array = study.ordered_scene_labels()
+		var claims_ok: bool = claim_order.size() == study.readable_scene_labels.size() and claim_order.size() > 30
+		for l_i in range(1, claim_order.size()): claims_ok = claims_ok and study.scene_caption_priority(claim_order[l_i - 1]) <= study.scene_caption_priority(claim_order[l_i])
+		require(claims_ok and (guide_i < 0 or int(claim_order[0].get_meta("eatery_index", -1)) == guide_i), "the guided eatery's caption claims room first, also right after the guide moves")
 
 	# Rooftop details, SF corner turrets, Muni overhead lines & Boeddeker Park
 	var roof_counts: Dictionary = study.rooftop_feature_counts

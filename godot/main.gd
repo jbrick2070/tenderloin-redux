@@ -643,6 +643,8 @@ const MENU_DESKTOP_WIDTH := 320.0
 var player_nameplate: Label3D
 var readable_scene_labels: Array[Label3D] = []
 var visible_scene_captions: Array[Dictionary] = []
+var scene_label_order: Array[Label3D] = [] # readable_scene_labels by scene_caption_priority.
+var scene_label_order_key := Vector2i(-1, -1)
 var music_mode := "sketch"
 var music_playing := false
 var music_volume := 0.70
@@ -14807,6 +14809,15 @@ func scene_caption_priority(label: Label3D) -> int:
 		return (0 if int(label.get_meta("eatery_index")) == eatery_guide_idx else 2) + (1 if label.name == "CounterMenuLabel" else 0)
 	return 4
 
+## The labels in the order they claim room. Labels are only ever added, and the eatery the guide points at is all that changes a priority.
+func ordered_scene_labels() -> Array[Label3D]:
+	var key := Vector2i(readable_scene_labels.size(), eatery_guide_idx)
+	if key != scene_label_order_key:
+		scene_label_order_key = key
+		scene_label_order = readable_scene_labels.duplicate()
+		scene_label_order.sort_custom(func(a: Label3D, b: Label3D) -> bool: return scene_caption_priority(a) < scene_caption_priority(b))
+	return scene_label_order
+
 func update_readable_scene_labels() -> void:
 	if is_before_streets_visible():
 		visible_scene_captions.clear()
@@ -14840,10 +14851,16 @@ func update_readable_scene_labels() -> void:
 		occupied.append(story_card.get_global_rect())
 	if street_view != null:
 		occupied.append_array(street_view.occupied_rects())
-	var ordered := readable_scene_labels.duplicate()
-	ordered.sort_custom(func(a: Label3D, b: Label3D) -> bool: return scene_caption_priority(a) < scene_caption_priority(b))
-	for label in ordered:
+	var play_area := play_area_rect()
+	var target_xz := Vector2(target.x, target.z)
+	var eye_level := street_view_active()
+	for label in ordered_scene_labels():
 		if not is_instance_valid(label) or not label.is_inside_tree():
+			continue
+		var at := label.global_position
+		var label_xz := Vector2(at.x, at.z)
+		if not map_view and label_xz.distance_to(target_xz) > 55.0:
+			label.visible = false # Too far to read: nothing below matters until it is near again.
 			continue
 		label.autowrap_mode = TextServer.AUTOWRAP_OFF if map_view else TextServer.AUTOWRAP_WORD_SMART
 		label.width = wrap_width
@@ -14859,34 +14876,32 @@ func update_readable_scene_labels() -> void:
 			label.pixel_size = float(label.get_meta("map_pixel_size"))
 			label.visible = true
 			continue
-		label.pixel_size = screen_constant_scale(1.0, label.global_position) / maxf(label.global_basis.get_scale().y, 0.001)
-		var label_xz := Vector2(label.global_position.x, label.global_position.z)
-		label.visible = label_xz.distance_to(Vector2(target.x, target.z)) <= 55.0
-		if street_view_active():
-			# Eye level: only nearby captions with a clear line of sight past the building footprints.
-			label.visible = label.visible and street_view.caption_visible(label_xz)
+		label.pixel_size = screen_constant_scale(1.0, at) / maxf(label.global_basis.get_scale().y, 0.001)
 		var measure_key := "%s|%s|%d" % [label.text, wrap_width, label.font_size]
 		if label.get_meta("caption_measure_key", "") != measure_key:
 			label.set_meta("caption_measure_key", measure_key)
 			label.set_meta("caption_size", ThemeDB.fallback_font.get_multiline_string_size(label.text, HORIZONTAL_ALIGNMENT_CENTER, wrap_width, label.font_size) + Vector2(20.0, 20.0))
 		var caption_size: Vector2 = label.get_meta("caption_size")
-		var caption_behind := camera.is_position_behind(label.global_position)
+		var caption_behind := camera.is_position_behind(at)
 		# A point on the eye's camera plane has no screen position; it is behind for this purpose.
-		var caption_center := Vector2.ZERO if caption_behind else camera.unproject_position(label.global_position)
+		var caption_center := Vector2.ZERO if caption_behind else camera.unproject_position(at)
 		var rect := Rect2(caption_center - caption_size * 0.5, caption_size)
-		label.visible = label.visible and not caption_behind and play_area_rect().encloses(rect)
+		var shown := not caption_behind and play_area.encloses(rect)
 		if label.name == "TimePortalLabel":
-			label.visible = false # Combined with the hub caption in the close view.
-		if label.has_meta("neighbor_index"):
+			shown = false # Combined with the hub caption in the close view.
+		if shown and label.has_meta("neighbor_index"):
 			var neighbor_i := int(label.get_meta("neighbor_index"))
 			if talk_prompt_node != null and talk_prompt_node.visible and talk_prompt_neighbor == neighbor_i:
-				label.visible = false # The larger Talk prompt already includes this name.
+				shown = false # The larger Talk prompt already includes this name.
 			if speech_bubble_anchor == String(label.get_meta("neighbor_id")):
-				label.visible = false
-		for reserved in occupied:
-			if rect.intersects(reserved):
-				label.visible = false
-				break
+				shown = false
+		if shown:
+			for reserved in occupied:
+				if rect.intersects(reserved):
+					shown = false
+					break
+		# Eye level: only nearby captions with a clear line of sight past the building footprints. The costliest question, so it comes last.
+		label.visible = shown and (not eye_level or street_view.caption_visible(label_xz))
 		if label.is_visible_in_tree():
 			occupied.append(rect.grow(4.0))
 			visible_scene_captions.append({"rect": rect, "id": String(label.get_path()), "text": label.text, "eatery_index": int(label.get_meta("eatery_index", -1))})
