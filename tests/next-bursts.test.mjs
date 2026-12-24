@@ -52,7 +52,7 @@ const ARGS = {
   block_opened: ['', ''],
   keepsake_photo: ['', ''],
   loan_returned: [' % reason.capitalize()', ' % epilogue_returned.size()'],
-  hosting_segment: [' % reason', ' % hosting_results.size()'],
+  hosting_segment: [' % programme_title(reason)', ' % hosting_results.size()'],
   hosting_complete: ['', ''],
   civic_complete: ['', ' % spark_count()'],
   film_shot: [' % film_shot_title(reason)', ' % film_captured.size()'],
@@ -230,7 +230,7 @@ test('cueBurst: every later cue, its values and the web overrides', () => {
   assert.deepEqual(b('loan_returned', 'paint-case'), { title: 'Neighbor Care — Returned Paint-case', detail: 'Borrowed gear returned (2/3)', accent: '#9ef5e5', milestone: false });
   assert.deepEqual(b('programme_published', '4 segments'), { title: 'Evening Programme Published!', detail: 'All 4 block gathering segments scheduled on the board', accent: '#ffd45e', milestone: false });
   assert.deepEqual(b('programme_published', '4 segments', { ...v, futureProgramme: true }), { title: 'Future Programme Posted', detail: 'Running gathering keeps its copied order', accent: '#ffd45e', milestone: false });
-  assert.deepEqual(b('hosting_segment', 'beats'), { title: 'Hosted Block Activity — beats', detail: 'Block hosting progress: 3/4 activities', accent: '#ffb84d', milestone: false }, "Godot's raw activity id, verbatim");
+  assert.deepEqual(b('hosting_segment', 'beats'), { title: 'Hosted Block Activity — Rhythm workshop', detail: 'Block hosting progress: 3/4 activities', accent: '#ffb84d', milestone: false }, "the activity's title, not its id");
   assert.deepEqual(b('hosting_complete', '4/4 hosted'), { title: 'All 4 Block Gathering Events Hosted!', detail: 'Tenant circle and neighborhood short film unlocked', accent: '#ffe066', milestone: true });
   assert.deepEqual(b('civic_complete', 'x'), { title: 'Tenant Listening Circle Complete!', detail: "Every neighbor heard · 'The Open Seat' film short unlocked · Sparks: 21", accent: '#d9a2b2', milestone: true });
   assert.deepEqual(b('film_shot', 'paint'), { title: 'Film Frame Captured — A shared motif', detail: 'The Open Seat: 2/3 frames captured', accent: '#91bac2', milestone: false });

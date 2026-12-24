@@ -30,6 +30,7 @@ static func verify(suite: SceneTree, study: Node, full: String) -> void:
 			var player: Vector3=study.player.position
 			await suite.phone_accept(study.block_meal_btn)
 			suite.require(meal.visible and meal.revealed==1 and meal.selected==0,"actual hub meal opens first cook without future titles")
+			suite.require(study.last_a11y_announcement.contains("Step 1 of 5: "),"the opened recipe says which step of 5 it is on")
 			if not meal.visible:
 				print("MEAL_OPEN_DIAGNOSTIC ",JSON.stringify({"size":size,"layout":layout,"startup":study.startup_story_pending,"story_card":study.is_story_card_visible(),"active_story":study.active_story_episode()!=null,"route":not study.current_path.is_empty(),"hosting_order":study.hosting_order.size(),"hosting_done":study.is_hosting_done(),"announcement":study.last_a11y_announcement,"entry":study.control_snapshot(study.block_meal_btn)}))
 				return

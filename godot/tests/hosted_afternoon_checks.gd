@@ -176,6 +176,7 @@ static func verify(suite: SceneTree, study: Node, full: String, formal := false)
 				study.hosting_results.assign(saved_results)
 				study.hosting_results.assign([{"id":"beats","value":0.999999},{"id":"art","value":{"palette":"cool","tiles":[0.999999,0,1,2,0,1]}}])
 				suite.require(Hosted.copied(study,"beats").value==1 and Hosted.copied(study,"art").value.tiles[0]==1,"near-whole copied values use existing loader rounding parity")
+				suite.require(Hosted.detail(study,"beats").contains("You gave us 1 tap in eight slots. I kept the spaces around it too.") and Hosted.detail(study,"beats").contains("Copied rhythm: 1 tap in eight slots, at 1."),"one copied beat is one tap, not 1 taps")
 				study.hosting_results[1].value.tiles[0]=2.999999
 				suite.require(not Hosted.copied(study,"art").valid,"near-whole tile rounding outside range reports unavailable rather than truncating")
 				study.hosting_results.assign(saved_results)

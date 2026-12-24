@@ -1,7 +1,7 @@
 {
   "format": 1,
   "generatedBy": "node scripts/i18n.mjs extract",
-  "count": 2207,
+  "count": 2209,
   "entries": [
     {
       "msgid": "\nAll four contributions are here. Finish gathering when you are ready.",
@@ -4904,6 +4904,14 @@
         "ending.text.GODOT[\"hosted_afternoon.gd\"].detail.beatsSome"
       ],
       "placeholders": "%d %s",
+      "length": "sentence"
+    },
+    {
+      "msgid": "Copied rhythm: 1 tap in eight slots, at %s.",
+      "paths": [
+        "ending.text.GODOT[\"hosted_afternoon.gd\"].detail.beatsOne"
+      ],
+      "placeholders": "%s",
       "length": "sentence"
     },
     {
@@ -13082,7 +13090,7 @@
       "length": "paragraph"
     },
     {
-      "msgid": "Step %d of5: %s. %s",
+      "msgid": "Step %d of 5: %s. %s",
       "paths": [
         "visits.meal.TEXT.refresh.cueStep",
         "visits.text.GODOT_TEXT[\"shared_meal.gd\"].refresh.cueStep"
@@ -16857,6 +16865,15 @@
         "ending.text.GODOT[\"hosted_afternoon.gd\"].detail.beatsSomeReply"
       ],
       "placeholders": "%d",
+      "length": "paragraph",
+      "addressee": "player"
+    },
+    {
+      "msgid": "You gave us 1 tap in eight slots. I kept the spaces around it too.",
+      "paths": [
+        "ending.text.GODOT[\"hosted_afternoon.gd\"].detail.beatsOneReply"
+      ],
+      "placeholders": "",
       "length": "paragraph",
       "addressee": "player"
     },

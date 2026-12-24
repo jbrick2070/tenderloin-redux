@@ -620,7 +620,7 @@ export const GODOT_TEXT = {
       nextName: "Next revealed cook. Current: ",
       followLabel: "Follow this invitation",
       shareLabel: "Share this dish",
-      cueStep: "Step %d of5: %s. %s",
+      cueStep: "Step %d of 5: %s. %s",
       cueReady: "Ready to share. Choose a serving style and place.",
     },
     art_description: {

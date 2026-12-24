@@ -38,8 +38,8 @@ static func detail(game: Node,id: String) -> String:
 			var slots: Array[String]=[]
 			for i in range(8):
 				if (int(value)&(1<<i))!=0: slots.append(str(i+1))
-			result="Copied rhythm: listening only, with no marked beats." if slots.is_empty() else "Copied rhythm: %d taps in eight slots, at %s."%[slots.size(),", ".join(slots)]
-			reply="You gave listening a place without asking anyone to make a beat." if slots.is_empty() else "You gave us %d taps in eight slots. I kept the spaces between them too."%slots.size()
+			result="Copied rhythm: listening only, with no marked beats." if slots.is_empty() else ("Copied rhythm: 1 tap in eight slots, at %s."%slots[0] if slots.size()==1 else "Copied rhythm: %d taps in eight slots, at %s."%[slots.size(),", ".join(slots)])
+			reply="You gave listening a place without asking anyone to make a beat." if slots.is_empty() else ("You gave us 1 tap in eight slots. I kept the spaces around it too." if slots.size()==1 else "You gave us %d taps in eight slots. I kept the spaces between them too."%slots.size())
 		"art":
 			result="Copied panel: %s colors and six arranged shapes."%String(value.palette).capitalize()
 			reply="Our six shapes stay in warm colors, just as we hung them." if value.palette=="warm" else "Our six shapes stay in cool colors, just as we hung them."

@@ -230,7 +230,7 @@ func refresh(announce: bool) -> void:
 		ring[i].focus_previous=ring[i].get_path_to(ring[posmod(i-1,ring.size())])
 	if announce:
 		var cue: String=heading.text+". "
-		if not complete: cue+="Step %d of5: %s. %s"%[steps[selected]+1,String(recipe.steps[steps[selected]][0]),String(recipe.steps[steps[selected]][1])]
+		if not complete: cue+="Step %d of 5: %s. %s"%[steps[selected]+1,String(recipe.steps[steps[selected]][0]),String(recipe.steps[steps[selected]][1])]
 		elif not message.is_empty(): cue+=message+(" "+String(recipe.invite) if served else "")
 		else: cue+="Ready to share. Choose a serving style and place."
 		game.announce_a11y_status(cue)

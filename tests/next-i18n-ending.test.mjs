@@ -86,7 +86,7 @@ function legacyHostedDetail(state, id) {
   const value = state.hosting.results.find(r => r.id === id).value;
   let result, reply;
   if (id === 'stories') { result = d.storiesResult + BEA[value] + '.'; reply = value === 'memory' ? d.storiesMemory : d.storiesFuture; }
-  else if (id === 'beats') { const slots = []; for (let i = 0; i < 8; i++) if (value & (1 << i)) slots.push(String(i + 1)); result = slots.length ? gdfRaw(d.beatsSome, slots.length, slots.join(', ')) : d.beatsNone; reply = slots.length ? gdfRaw(d.beatsSomeReply, slots.length) : d.beatsNoneReply; }
+  else if (id === 'beats') { const slots = []; for (let i = 0; i < 8; i++) if (value & (1 << i)) slots.push(String(i + 1)); result = slots.length > 1 ? gdfRaw(d.beatsSome, slots.length, slots.join(', ')) : slots.length ? gdfRaw(d.beatsOne, slots[0]) : d.beatsNone; reply = slots.length > 1 ? gdfRaw(d.beatsSomeReply, slots.length) : slots.length ? d.beatsOneReply : d.beatsNoneReply; }
   else if (id === 'art') { result = gdfRaw(d.artResult, value.palette[0].toUpperCase() + value.palette.slice(1)); reply = value.palette === 'warm' ? d.artWarm : d.artCool; }
   else { result = d.pauseResult + QUIET[value] + '.'; reply = value === 'arc' ? d.pauseArc : d.pausePairs; }
   return H_C.OWNERS[index] + ': "' + reply + '"' + '\n' + heading + '\n' + result;

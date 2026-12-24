@@ -94,8 +94,8 @@ test('the ported rules still read as they do in Godot', () => {
     `var heading: String=${q(D.heading)}%[game.programme_title(id),POSITIONS[position]]`, 'var copy := copied(game,id)', `if not copy.valid: return heading+${q(D.unavailable)}`,
     `reply=${q(D.storiesMemory)} if value=="memory" else ${q(D.storiesFuture)}`,
     'for i in range(8):', 'if (int(value)&(1<<i))!=0: slots.append(str(i+1))',
-    `result=${q(D.beatsNone)} if slots.is_empty() else ${q(D.beatsSome)}%[slots.size(),", ".join(slots)]`,
-    `reply=${q(D.beatsNoneReply)} if slots.is_empty() else ${q(D.beatsSomeReply)}%slots.size()`,
+    `result=${q(D.beatsNone)} if slots.is_empty() else (${q(D.beatsOne)}%slots[0] if slots.size()==1 else ${q(D.beatsSome)}%[slots.size(),", ".join(slots)])`,
+    `reply=${q(D.beatsNoneReply)} if slots.is_empty() else (${q(D.beatsOneReply)} if slots.size()==1 else ${q(D.beatsSomeReply)}%slots.size())`,
     `result=${q(D.artResult)}%String(value.palette).capitalize()`, `reply=${q(D.artWarm)} if value.palette=="warm" else ${q(D.artCool)}`,
     `reply=${q(D.pauseArc)} if value=="arc" else ${q(D.pausePairs)}`,
     `return OWNERS[index]+': "'+reply+'"'+"\\n"+heading+"\\n"+result`,
@@ -175,6 +175,8 @@ test('hosted: each detail in hosted order, unreadable copies, and no offer befor
   assert.equal(H.hostedDetail(s, 'stories'), 'Bea: "You made room for a small moment, and passing was welcome. No personal story was recorded."\nStory circle was third in the afternoon we hosted.\nCopied invitation: A small moment you want to keep.');
   assert.equal(H.hostedDetail(s, 'art'), 'Celeste: "Our six shapes stay in cool colors, just as we hung them."\nShared art panel was fourth in the afternoon we hosted.\nCopied panel: Cool colors and six arranged shapes.');
   assert.deepEqual(H.hostedReplies(s).map(d => d.split('\n')[0].split(':')[0]), ['Bea', 'Dez', 'Celeste', 'Thanh'], "replies() keeps Godot's segment order, not the hosted order");
+  const one = structuredClone(s); one.hosting.results[0].value = 16;
+  assert.deepEqual(H.hostedDetail(one, 'beats').split('\n').filter((_, i) => i !== 1), ['Dez: "You gave us 1 tap in eight slots. I kept the spaces around it too."', 'Copied rhythm: 1 tap in eight slots, at 5.']);
   const quiet = structuredClone(s); quiet.hosting.results[0].value = 0;
   assert.deepEqual(H.hostedDetail(quiet, 'beats').split('\n').filter((_, i) => i !== 1), ['Dez: "You gave listening a place without asking anyone to make a beat."', 'Copied rhythm: listening only, with no marked beats.']);
   const broken = structuredClone(s); broken.hosting.results[0].value = 2.5; broken.hosting.results[3].value.tiles[5] = 9;

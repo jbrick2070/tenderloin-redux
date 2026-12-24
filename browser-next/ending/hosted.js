@@ -23,8 +23,8 @@ export function hostedDetail(state, id) {
   else if (id === 'beats') {
     const slots = [];
     for (let i = 0; i < 8; i++) if (value & (1 << i)) slots.push(String(i + 1));
-    result = slots.length ? gdf(d.beatsSome, slots.length, joined(slots, ', ')) : L(d.beatsNone);
-    reply = slots.length ? gdf(d.beatsSomeReply, slots.length) : L(d.beatsNoneReply);
+    result = slots.length > 1 ? gdf(d.beatsSome, slots.length, joined(slots, ', ')) : slots.length ? gdf(d.beatsOne, slots[0]) : L(d.beatsNone);
+    reply = slots.length > 1 ? gdf(d.beatsSomeReply, slots.length) : L(slots.length ? d.beatsOneReply : d.beatsNoneReply);
   } else if (id === 'art') { result = gdf(d.artResult, display(ENDING_DISPLAY.artPalettes, value.palette)); reply = L(value.palette === 'warm' ? d.artWarm : d.artCool); }
   else if (id === 'pause') { result = compose(K.pauseResult, { title: L(QUIET_TITLES[value]) }); reply = L(value === 'arc' ? d.pauseArc : d.pausePairs); }
   return compose(K.hostedDetail, { owner: L(H.OWNERS[index]), reply, heading, result });

@@ -88,8 +88,7 @@ test('web overrides are their Godot literal with only the listed key-hint rewrit
   }
   for (const text of strings(GODOT_CONSTANTS)) assert.doesNotMatch(text, KEY_NAME);
   assert.equal(web('main.gd', 'unchanged text'), 'unchanged text');
-  // The meal cue's missing space is Godot's own; it is copied, not overridden.
-  assert.equal(GODOT_TEXT['shared_meal.gd'].refresh.cueStep, 'Step %d of5: %s. %s');
+  assert.equal(GODOT_TEXT['shared_meal.gd'].refresh.cueStep, 'Step %d of 5: %s. %s');
 });
 
 // Each ported artwork/text function contains Godot's literals in Godot's order.
@@ -256,7 +255,7 @@ test('Cook & Share: text, cue and art', () => {
   assert.equal(v.heading, `${r.cook} | ${r.title}`);
   assert.ok(v.text.includes(`\nStep 1/5: ${r.steps[0][1]}`));
   assert.equal(v.prepare, r.steps[0][0]);
-  assert.equal(meal.cue(m), `${r.cook} | ${r.title}. Step 1 of5: ${r.steps[0][0]}. ${r.steps[0][1]}`);
+  assert.equal(meal.cue(m), `${r.cook} | ${r.title}. Step 1 of 5: ${r.steps[0][0]}. ${r.steps[0][1]}`);
   assert.equal(meal.artDescription(1, 5, 1), 'Original illustration: pale rectangular daikon cakes with browned faces. Preparation 5/5. Tasting plates.');
   for (let i = 0; i < 4; i++) for (let stage = 0; stage <= 5; stage++) for (const style of [0, 1]) for (const world of [false, true]) {
     const svg = meal.artwork(i, stage, style, world);

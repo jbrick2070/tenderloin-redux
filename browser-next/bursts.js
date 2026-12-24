@@ -66,8 +66,6 @@ export const BURST_DISPLAY = { motifs: { sun: 'Sun', wave: 'Wave', rise: 'Rise' 
 const motifName = id => Object.hasOwn(BURST_DISPLAY.motifs, id) ? L(BURST_DISPLAY.motifs[id]) : isEnglish() ? gdCapitalize(id) : id;
 // loan_returned's title: Godot capitalizes the loan id ("Paint-case"), which English keeps; a locale names the loan by its title.
 const loanName = id => isEnglish() ? gdCapitalize(id) : Object.hasOwn(LOAN_TITLES, id) ? L(LOAN_TITLES[id]) : id;
-// hosting_segment's title: Godot shows the raw activity id ("beats"), which English keeps; a locale shows the activity's title.
-const segmentName = id => isEnglish() ? id : segmentTitle(id);
 // choose_gathering_layout's direct burst.
 export const LAYOUT_BURST = { title: 'Gathering Layout: %s', detail: 'Curb lane set up · Sidewalk route stays clear · Sparks: %d', accents: { table: 'f8cc58', floor: '5fd4ba' } };
 
@@ -114,7 +112,7 @@ export function cueBurst(cue, v = {}) {
     case 'mural_complete': case 'rook_soundcheck': return make(shown(T.title), fill(T.detail, [v.stems]));
     case 'loan_returned': return make(fill(T.title, [loanName(reason)]), fill(T.detail, [v.returned]));
     case 'programme_published': return v.futureProgramme ? make(shown(T.futureTitle), shown(T.futureDetail)) : make(shown(T.title), shown(T.detail));
-    case 'hosting_segment': return make(fill(T.title, [segmentName(reason)]), fill(T.detail, [v.hosted]));
+    case 'hosting_segment': return make(fill(T.title, [segmentTitle(reason)]), fill(T.detail, [v.hosted]));
     case 'civic_complete': case 'film_complete': return make(shown(T.title), fill(T.detail, [v.sparks]));
     case 'film_shot': return make(fill(T.title, [L(FILM_SHOTS[reason]?.label) ?? reason]), fill(T.detail, [v.frames]));
     case 'history_comptons': case 'history_blackhawk': return make(fill(T.title, [L(reason)]), fill(T.detail, [v.sparks]));

@@ -11543,7 +11543,7 @@ func trigger_progress_cue(cue_id: String, reason: String) -> void:
 				burst_detail = "Running gathering keeps its copied order" if not hosting_order.is_empty() else "All 4 block gathering segments scheduled on the board"
 				burst_accent = Color("ffd45e")
 			"hosting_segment":
-				burst_title = "Hosted Block Activity — %s" % reason
+				burst_title = "Hosted Block Activity — %s" % programme_title(reason)
 				burst_detail = "Block hosting progress: %d/4 activities" % hosting_results.size()
 				burst_accent = Color("ffb84d")
 			"hosting_complete":

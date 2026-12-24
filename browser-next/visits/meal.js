@@ -121,7 +121,7 @@ export function mealView(m) {
     art: { index: i, stage: m.steps[i], style: m.servings[i] },
   };
 }
-// Godot's announcement cue (refresh(true)). "Step %d of5" is Godot's own wording, copied verbatim.
+// Godot's announcement cue (refresh(true)).
 export function cue(m) {
   const R = T.refresh, i = m.selected, recipe = RECIPES[i], complete = m.steps[i] >= 5, served = currentPreparationShared(m);
   const heading = compose(J.pipe, { left: L(recipe.cook), right: L(recipe.title) });
