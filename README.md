@@ -44,9 +44,9 @@ In **Compose Mural → Paint Scenes**, add large original illustrations of **Coo
 
 The project began as a constructive response to the Tenderloin-set shooter reported as Night Shift by SFist and Tenderloin Night Shift by the San Francisco Chronicle, with the belief that games can inspire care, creativity, and greatness.
 
-**Status** — The playable editions are on GitHub Pages. See [build status](docs/BUILD_STATUS.md) for the differences between those releases and local work.
+**Status** — The playable editions are on GitHub Pages. See [build status](docs/BUILD_STATUS.md) for the latest release and verification results.
 
-**3D map** — The local game and Field Guide use the same 191 footprints. They retain 183 of the original 188 city outlines and add eight newer ones. See [Godot setup](docs/GODOT_APPROACH.md) and the [map sources and licenses](godot/data/SOURCES.md) for details.
+**3D map** — The game and Field Guide use the same 191 footprints. They retain 183 of the original 188 city outlines and add eight newer ones. See [Godot setup](docs/GODOT_APPROACH.md) and the [map sources and licenses](godot/data/SOURCES.md) for details.
 
 Run with Node.js 22 or newer:
 

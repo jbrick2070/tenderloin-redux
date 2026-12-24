@@ -1,8 +1,10 @@
 # Build status
 
-## Local bug fixes and cleanup · December 24, 2026
+## Published fixes and cleanup · December 24, 2026
 
-The fixes on `codex/bugfix-cleanup` build on `254272f`. They have not been deployed. The frozen classic edition and v1 save format are unchanged.
+The [Pages deployment](https://github.com/jbrick2070/tenderloin-redux/actions/runs/51674095249) published [`d5db8ce`](https://github.com/jbrick2070/tenderloin-redux/commit/d5db8ce38f2e2f68165d923184b50dec17a13168) from `main`. It includes the speed and safety work and five earlier fixes described below. The classic edition and v1 save format are unchanged.
+
+**Live verification** — Chrome opened the [3D game](https://jbrick2070.github.io/tenderloin-redux/) at both the root and [the Godot path](https://jbrick2070.github.io/tenderloin-redux/godot/), entered Street View and returned to the map. [2D Next](https://jbrick2070.github.io/tenderloin-redux/browser-next/) protected a newer rhythm draft across two tabs and recorded a listening round on retry. [Classic](https://jbrick2070.github.io/tenderloin-redux/browser/) opened Settings at version 0.12.0. The [Field Guide](https://jbrick2070.github.io/tenderloin-redux/field-guide/) loaded all 191 footprints and showed the corrected pin for 361 Turk. Phone checks used touch emulation.
 
 | Area | What changed | Regression check |
 |---|---|---|
@@ -24,9 +26,9 @@ The native Godot 4.7.2 suite passed. The last backup-slot adjustment was checked
 - **Concurrent writes.** An exact comparison catches changes already present at read time. It cannot serialize simultaneous writes by separate tabs or protect against an older build that is still open.
 - **Release testing.** Run the uninterrupted 3D browser suite and check the map and street view on a physical phone before treating the changes as release-tested.
 
-## Speed and safety sprint, not deployed - December 24, 2026 UTC
+## Speed and safety fixes · December 24, 2026
 
-Six small stories after the review fixes below, one commit each, on `claude/charming-heisenberg-v8y6gr`. The look and the play stay the same. Times are from the test machine, without a graphics card.
+These six changes landed with the December 24 release. Timings are from the original test machine, which had no graphics card.
 
 | Story | Before | After |
 |---|---|---|
@@ -44,12 +46,12 @@ The 3D browser suite, on this code (game commit `eebdb13`), in adapted test copi
 
 Open:
 
-- No uninterrupted `npm run godot:browser` on this branch yet; one on a machine with a graphics card is the last check before a merge. The adapted run says nothing about real frame speed. The suite's closing check for console errors and outside requests, and its final tally, did not run over the split parts: the page recordings that were saved hold no error, but long stretches at each size, most of all the opening scenes at 390x667 and the middle of 1100x760, have no recording.
+- The split run did not measure real frame speed or produce a full-session error and network report. A continuous `npm run godot:browser` run remains open.
 - Not tried on a real phone or a Mac, so the gain there is not measured.
 
-## Five review fixes, on a branch, not deployed - December 24, 2026 UTC
+## Five earlier review fixes · December 24, 2026
 
-A full review of the repository found these, and the creator asked for the first five to be fixed. They are on `claude/charming-heisenberg-v8y6gr`, for review; merging to main without `[skip ci]` publishes them.
+These fixes were first tested on `claude/charming-heisenberg-v8y6gr` and shipped with the December 24 release.
 
 - **3D: progress is not written over.** Before each write the game reads the shared save again. If another tab or the 2D edition has written since, it leaves that save alone and says "Visit-only: newer progress in another tab. Please reload." A save it cannot read (damaged, or from a newer build) is copied to `tenderloin-redux.godot.save.v1.unread` (then `.unread2` and on; an earlier copy is never replaced) before the first write over it, and the first card says so. A null or a list where text belongs no longer stops the load half way.
 - **3D: every planned walk ends.** Meeting Dez first and then walking to Rook stood still for good at Rook's speaker, as did some walks past Celeste's easel and east from Larkin. The planner now checks the first leg and the steps beside the easel and the speaker, the walker allows 0.25 m of slack along a planned route, and a route whose first step stays blocked ends with "Route blocked".
