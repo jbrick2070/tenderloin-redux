@@ -8691,6 +8691,10 @@ func walk_step(input_dir: Vector2, delta: float, magnitude: float = 1.0) -> bool
 	if voting_story != null: voting_story.cancel_intent()
 	if input_dir.length_squared() < 1e-6 or delta <= 0.0:
 		return false
+	# Each panel function lays out the whole HUD, so call them only when this step ends something: held keys step every tick.
+	var ending := not current_path.is_empty() or selected_neighbor >= 0 or arrived_neighbor >= 0 or walking_to_mural or arrived_mural or walking_to_speaker or arrived_speaker or not walking_to_history_stop.is_empty() or not arrived_history_stop.is_empty() or pending_celeste_talk or pending_rook_talk or panel_frame_control != null or block_hub_invitation or not following_player
+	for panel in [mural_panel, music_panel, block_panel]:
+		ending = ending or (panel != null and panel.visible)
 	current_path.clear()
 	selected_neighbor = -1
 	arrived_neighbor = -1
@@ -8702,9 +8706,10 @@ func walk_step(input_dir: Vector2, delta: float, magnitude: float = 1.0) -> bool
 	pending_rook_talk = false
 	walking_to_history_stop = ""
 	arrived_history_stop = ""
-	show_mural_panel(false)
-	show_music_panel(false)
-	show_block_panel(false)
+	if ending:
+		show_mural_panel(false)
+		show_music_panel(false)
+		show_block_panel(false)
 	update_route_ribbon(true)
 	if selected >= 0:
 		meshes[selected].material_override = building_materials[selected]

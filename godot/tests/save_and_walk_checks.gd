@@ -1,5 +1,5 @@
 extends RefCounted
-# Progress is never written over a newer or an unreadable save, and a planned walk always ends.
+# Progress is never written over a newer or an unreadable save, a planned walk always ends, and held keys walk cheaply.
 # Uses the suite's own isolated save path; the caller's file, path and scene state are put back.
 const COPIES := [".unread", ".unread2", ".unread3", ".unread4", ".unread5"]
 
@@ -106,6 +106,25 @@ static func walks(suite: SceneTree, game: Node) -> void:
 	game.walk_bounds = bounds
 	suite.require(game.current_path.is_empty() and game.selected_neighbor == -1 and game.last_a11y_announcement.begins_with("Route blocked"), "a blocked route says so and stops")
 
+static func key_walk(suite: SceneTree, game: Node) -> void:
+	game.player.position = game.PLAYER_START
+	var way := 1.0
+	for show_panel in [game.show_mural_panel, game.show_music_panel, game.show_block_panel]:
+		show_panel.call(true)
+		way = -way
+		suite.require(game.walk_step(Vector2(way, 0.0), 0.035), "a step with a panel open walks")
+		suite.require(not game.mural_panel.visible and not game.music_panel.visible and not game.block_panel.visible, "the first step closes the open panel")
+		suite.require(game.following_player and game.target == Vector3(game.player.position.x, 1.0, game.player.position.z), "the camera follows the step")
+	# A font size only the HUD's layout sets shows whether a step laid it out.
+	var size: int = game.block_label.get_theme_font_size("font_size")
+	game.block_label.add_theme_font_size_override("font_size", size + 50)
+	for tick in range(6): game.walk_step(Vector2(1.0, 0.0), 0.0167)
+	suite.require(game.block_label.get_theme_font_size("font_size") == size + 50, "held keys do not lay out the panels that are already hidden")
+	game.show_block_panel(true)
+	game.block_label.add_theme_font_size_override("font_size", size + 50)
+	game.walk_step(Vector2(-1.0, 0.0), 0.0167)
+	suite.require(game.block_label.get_theme_font_size("font_size") == size, "a step that closes a panel does")
+
 static func verify(suite: SceneTree, game: Node, full: String, formal := false) -> void:
 	var save: String = game.save_path
 	suite.require(game.is_test_suite_mode() and save.begins_with("user://godot_block_save_test_"), "save checks need the suite's own isolated path")
@@ -116,6 +135,7 @@ static func verify(suite: SceneTree, game: Node, full: String, formal := false) 
 	game.hide_story_card()
 	game.startup_story_pending = false
 	walks(suite, game)
+	key_walk(suite, game)
 	drop(save)
 	if not before.is_empty(): put(save, before)
 	game.load_godot_state()
@@ -125,4 +145,4 @@ static func verify(suite: SceneTree, game: Node, full: String, formal := false) 
 	game.last_story_chapter = int(game.current_chapter().num)
 	game.player.position = game.PLAYER_START
 	for frame in range(4): await suite.process_frame
-	print("SAVE_AND_WALK_PASS:", "FORMAL" if formal else "PRIVATE", ":older-tab:unread-copy:wrong-types:walks-end")
+	print("SAVE_AND_WALK_PASS:", "FORMAL" if formal else "PRIVATE", ":older-tab:unread-copy:wrong-types:walks-end:key-walk")
