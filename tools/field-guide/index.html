@@ -614,8 +614,13 @@
       }
     } catch {}
 
-    // Browser storage holds a few megabytes, about 17 photos. Past that, notes, tags and the photos already stored keep saving,
+    // Browser storage holds a few megabytes, about 16 photos. Past that, notes, tags and the photos already stored keep saving,
     // and the page says which photos are only on this screen until they are exported.
+    // The 3D and 2D games save in the same storage, so the guide leaves room for a full game save and a copy of one (64 KB
+    // each), and photos leave some more for notes.
+    const GAMES_ROOM = 160000, NOTES_ROOM = 40000;
+    const ROOM_KEY = STORAGE_KEY + ".room"; // Holds the room free during one write, and is gone after it.
+    try { localStorage.removeItem(ROOM_KEY); } catch {}
     const photosOf = rec => Array.isArray(rec?.photos) ? rec.photos : [];
     const allPhotos = () => [...Object.values(state.stops || {}), ...Object.values(state.buildings || {})].flatMap(photosOf);
     let storedPhotos = new Set(allPhotos());
@@ -626,11 +631,17 @@
       const keep = new Set(photos);
       const records = group => Object.fromEntries(Object.entries(group || {}).map(([id, rec]) =>
         [id, photosOf(rec).length ? { ...rec, photos: rec.photos.filter(p => keep.has(p)) } : rec]));
+      const next = JSON.stringify({ ...state, stops: records(state.stops), buildings: records(state.buildings) });
+      const room = GAMES_ROOM + (photos.some(p => !storedPhotos.has(p)) ? NOTES_ROOM : 0);
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...state, stops: records(state.stops), buildings: records(state.buildings) }));
+        // A guide that does not grow may always be written, so removing a photo works even in a storage filled before.
+        if (next.length > (localStorage.getItem(STORAGE_KEY) ?? "").length) localStorage.setItem(ROOM_KEY, "x".repeat(room));
+        localStorage.setItem(STORAGE_KEY, next);
       } catch (err) {
         console.warn("Storage quota warning:", err);
         return false;
+      } finally {
+        try { localStorage.removeItem(ROOM_KEY); } catch {}
       }
       storedPhotos = keep;
       return true;

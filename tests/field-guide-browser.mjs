@@ -237,6 +237,34 @@ try {
     await context.close();
     evidence.storageFull = { attached, stored: attached - 1 };
   }
+  // The games save in the same storage: photos and then notes fill the guide's share, and a full game save and its copy still fit.
+  {
+    const context = await browser.newContext({ viewport: { width: 390, height: 667 } });
+    const page = await context.newPage();
+    const pageErrors = [];
+    observe(page, pageErrors);
+    await page.goto(base + '/field-guide/', { waitUntil: 'networkidle' });
+    const filled = await page.evaluate(k => {
+      const box = document.querySelector('#notesInput'), full = () => /latest changes are/.test(document.querySelector('#saveWarning').textContent);
+      const type = text => { box.value = text; box.dispatchEvent(new Event('input', { bubbles: true })); };
+      let text = '', step = 1 << 20;
+      while (step >= 64) { type(text + 'n'.repeat(step)); if (full()) step /= 2; else text += 'n'.repeat(step); }
+      const kept = JSON.parse(localStorage.getItem(k)).stops['stop-01-comptons'].notes.length, save = 'tenderloin-redux.godot.save.v1';
+      let games = true;
+      try { for (const name of [save, save + '.unread']) localStorage.setItem(name, 's'.repeat(65536)); } catch { games = false; }
+      const names = Object.keys(localStorage).sort();
+      type(text.slice(0, -2000));
+      return { typed: text.length, kept, games, names, shorter: JSON.parse(localStorage.getItem(k)).stops['stop-01-comptons'].notes.length, warned: full() };
+    }, key);
+    assert.ok(filled.typed > 1 << 21, 'notes may still use most of the storage');
+    assert.equal(filled.kept, filled.typed, 'every change that fits is stored');
+    assert.equal(filled.games, true, 'a full game save and its copy still fit');
+    assert.deepEqual(filled.names, [key, 'tenderloin-redux.godot.save.v1', 'tenderloin-redux.godot.save.v1.unread'], 'nothing else is left in the storage');
+    assert.deepEqual([filled.shorter, filled.warned], [filled.typed - 2000, false], 'a shorter guide is stored even when the games have used their room');
+    assert.deepEqual(pageErrors, []);
+    await context.close();
+    evidence.roomForGames = filled.typed;
+  }
   // Model a static project-base directory using the exact current HTML and data.
   {
     const context = await browser.newContext();
