@@ -673,8 +673,8 @@ test('deeply nested saves are held as unreadable instead of throwing', () => {
 });
 
 test('the budget counts optional numbers as Godot writes them back', () => {
-  // Godot re-serializes optional's parsed floats: 0 as "0.0" and 1e21 as 22 digits; whole and plain decimals are unchanged.
-  for (const [optional, growth] of [[{ n: 7 }, 0], [{ part: 0.5 }, 0], [{ n: 0 }, 2], [{ zeros: [0, 0, 0] }, 6], [{ big: 1e21 }, 17]]) {
+  // Parsed numbers in optional stay floats in Godot 4.7.2. Whole numbers end in .0 even after exponent expansion.
+  for (const [optional, growth] of [[{ n: 7 }, 2], [{ n: -7 }, 2], [{ part: 0.5 }, 0], [{ n: 0 }, 2], [{ zeros: [0, 0, 0] }, 6], [{ big: 1e21 }, 19], [{ nested: { v: 1, cells: [[1, 1], [3, 1], [5, 1]] } }, 14]]) {
     const base = { ...freshEnvelope(), optional: { ...optional, padding: '' } };
     const free = SAVE_BUDGET - buildGodotSave(base, freshState()).bytes;
     const padded = n => buildGodotSave({ ...base, optional: { ...optional, padding: 'a'.repeat(n) } }, freshState());

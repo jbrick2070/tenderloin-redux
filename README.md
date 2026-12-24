@@ -7,7 +7,7 @@
 A peaceful neighborhood adventure set on an accurate map of San Francisco's Tenderloin. Help neighbors with shared projects, create community art, explore local history, and bring a block together through original jazz and hip-hop.
 
 **Play Online (GitHub Pages):**
-- 🎮 **[3D Godot Web Edition](https://jbrick2070.github.io/tenderloin-redux/)** — Isometric/2.5D 188-building measured neighborhood walk & block party (`artifacts/godot-web/`)
+- 🎮 **[3D Godot Web Edition](https://jbrick2070.github.io/tenderloin-redux/)** — Explore the neighborhood from the map or at street level, then bring the block together for a party.
 - 🗺️ **[2D Browser Edition](https://jbrick2070.github.io/tenderloin-redux/browser/)** — Illustrated block adventure, the frozen classic 0.12.0 (`public/`)
 - 🧭 **[2D Next Edition](https://jbrick2070.github.io/tenderloin-redux/browser-next/)** — The 2D fork of the 3D story: meet five neighbors, chapters, and one save shared with the 3D edition (`browser-next/`, [design](docs/BROWSER_NEXT.md)). It now has Godot's music, neighbor conversations, the Rhythm Circle and the ending. It also has Godot's side stories (Before These Streets, Cook & Share, Two Dogs Home, the Lantern Procession, the Power Story and the Election Walk), the ten neighborhood surprises, which the shared save keeps for both editions, and a landmark tour of the museum's Time-Portal, Boeddeker Park, "So What" and six fictional eateries. A **Play the 3D edition** link, on the page and in Settings, switches to the 3D edition in the same tab, and your progress comes with you. It has been live on Pages since November 1, 2026.
 - 📸 **[Field Photo & Surface Guide](https://jbrick2070.github.io/tenderloin-redux/field-guide/)** — Mobile GPS & 14-stop walking guide for capturing Tenderloin building facades (`tools/field-guide/`)
@@ -18,7 +18,9 @@ A peaceful neighborhood adventure set on an accurate map of San Francisco's Tend
 npm run field:apply -- --apply
 ```
 
-That rewrites only the generated `FIELD_SURVEY_OVERRIDES` block in `godot/main.gd`; run it without `--apply` for a dry run, or with `--clear` to reset. Photos and notes are never copied. Rebuild with `npm run godot:test` and `npm run godot:export`.
+The importer picks the most recently modified survey. Run `npm run field:apply` first to preview its choices. It reports retired building IDs and unmatched stops, including older pins for 145 Leavenworth and 361 Turk. To tag a replacement building, select its current outline in the guide.
+
+`--apply` replaces the generated `FIELD_SURVEY_OVERRIDES` block in `godot/main.gd` with the matched styles. If nothing matches, it leaves existing styles alone. Use `--clear` to reset. Photos and notes stay in the survey file. Rebuild with `npm run godot:test` and `npm run godot:export`.
 
 **Talking in 3D:** walk up to a neighbor (or tap them) and press **T** to talk; a speech bubble pops up and the panel offers **Keep Chatting**, **What's Next?**, context actions, and **Goodbye** (Esc). The header always shows your next step, and a gold marker floats over where to go.
 
@@ -34,7 +36,7 @@ That rewrites only the generated `FIELD_SURVEY_OVERRIDES` block in `godot/main.g
 
 **Loan Homecoming:** when packing, chat with Thanh, Celeste or Rook and choose **Return [their item]**. Celeste and Rook keep their usual arrival panels; use their Chat button for the owner conversation. Return in any order, or keep using Y / Return Gear for the quick sequence. Arriving alone returns nothing. Small original carrying-kit markers show what is checked back in; the shared table and speaker stay set with their owners' permission for another afternoon.
 
-Rook's remote Soundcheck button retains its walk-to-speaker behavior; tap it again after arrival for the conversation, or use Y / Return Gear without walking. A returned-item receipt stays harmless on repeated activation. The next save must fit4096 UTF-8 bytes before a return changes progress: a near-full or already oversized imported optional-data profile can therefore refuse further returns. The refusal preserves the last valid file and current progress; it does not truncate imported metadata or provide an in-game metadata repair tool.
+After Rook's Soundcheck button takes you to the speaker, tap it again to talk. **Y / Return Gear** skips the walk. Returning an item twice has no effect. If the next save would exceed 4,096 UTF-8 bytes, the game keeps your current progress and declines the return. Optional data in an imported save can use up this space.
 
 In **Compose Mural → Paint Scenes**, add large original illustrations of **Cooking Together**, **Sharing a Bowl** and **Making Street Art**. Choose an illustration and a half of the paper; paint again to move it, replace a scene or lift it away. Up to two scenes appear underneath the original Sun/Wave/Rise marks on the live portable street mural. The receipt distinguishes a saved change from a visit-only change. They are optional and give no extra Sparks. Earlier keepsakes retain their original artwork. **Back to Mural** returns to the eighteen precise contribution spots; Music remains independent. These are fictional community illustrations, with no real artist or business affiliation.
 
@@ -42,9 +44,9 @@ In **Compose Mural → Paint Scenes**, add large original illustrations of **Coo
 
 The project began as a constructive response to the Tenderloin-set shooter reported as Night Shift by SFist and Tenderloin Night Shift by the San Francisco Chronicle, with the belief that games can inspire care, creativity, and greatness.
 
-**Status:** first local playable in development. The full game remains in progress; see [build status](docs/BUILD_STATUS.md) and [roadmap](docs/ROADMAP.md).
+**Status** — The playable editions are on GitHub Pages. See [build status](docs/BUILD_STATUS.md) for the differences between those releases and local work.
 
-**Godot direction:** the creator selected stylized isometric/2.5D with city-sourced buildings. The separate `godot/` track covers 188 measured footprints with actual-scale walking, collision/courtyards, camera cutaway, keyboard/touch navigation, neighbor-led art/music/gatherings, local keepsakes, programme hosting and original illustrated activities. The map uses DataSF/PDDL and OpenStreetMap/ODbL; current appearances and human/physical-device acceptance remain separate work. See [Godot approach/run instructions](docs/GODOT_APPROACH.md), [build evidence](docs/BUILD_STATUS.md) and [data provenance](godot/data/SOURCES.md). A sole builder continues reviewed improvements every 30 minutes. New local development features are not a claim that a Pages deployment has run.
+**3D map** — The local game and Field Guide use the same 191 footprints. They retain 183 of the original 188 city outlines and add eight newer ones. See [Godot setup](docs/GODOT_APPROACH.md) and the [map sources and licenses](godot/data/SOURCES.md) for details.
 
 Run with Node.js 22 or newer:
 

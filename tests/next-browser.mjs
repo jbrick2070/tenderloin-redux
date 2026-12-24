@@ -957,6 +957,181 @@ async function restartSafety(w) {
   clean(log); await context.close();
 }
 
+// Faults affect only the shared key in a fresh browser context. Same-page writes stand in for a storage event still in flight.
+async function saveSafety(w) {
+  const context = await newContext(w), { page, log } = await newPage(context, 'storage-safety'), other = await newPage(context, 'storage-peer');
+  const start = async env => {
+    await seed(page, canonicalStringify(env)); await boot(page); await dismissCard(page, w, await cardCheck(page, true));
+  };
+  const replace = (tab, env) => tab.evaluate(([key, text]) => localStorage.setItem(key, text), [GODOT_SAVE_KEY, canonicalStringify(env)]);
+  const fault = (method, ignore = false) => page.evaluate(([key, method, ignore]) => {
+    const original = Storage.prototype[method];
+    Storage.prototype[method] = function (id, ...args) {
+      if (id !== key) return original.call(this, id, ...args);
+      Storage.prototype[method] = original;
+      if (!ignore) throw new DOMException('Storage denied for this call', 'SecurityError');
+    };
+  }, [GODOT_SAVE_KEY, method, ignore]);
+  await step('returning to the tab and using the edition link tolerate a failed storage read', async () => {
+    const first = readyEnvelope({ save_seq: 73 }), newer = readyEnvelope({ save_seq: 74, history_read: true });
+    await start(first);
+    const status = page.locator('#save-status'), loaded = await status.textContent();
+    await fault('getItem');
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+    assert.match(await status.textContent(), /storage unavailable/i);
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    assert.equal(await status.textContent(), loaded, 'a successful read of the same save clears the warning');
+    await replace(page, newer);
+    await fault('getItem');
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+    await fault('getItem');
+    await page.evaluate(() => {
+      const link = document.querySelector('#swap-edition');
+      link.addEventListener('click', event => event.preventDefault(), { once: true });
+      link.click();
+    });
+    assert.equal((await call(page, 'save')).seq, 73);
+    assert.equal(await stored(page), canonicalStringify(newer));
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    assert.equal((await call(page, 'save')).seq, 74);
+    assert.equal(await status.textContent(), loaded, 'the newly adopted save is shown as loaded');
+  });
+  await step('a denied read protects newer progress even when writes work, and the local opening still counts this visit', async () => {
+    const newer = readyEnvelope({ save_seq: 120, history_read: true, discovered_surprises: ['hidden_mural_145'] });
+    await start(readyEnvelope({ save_seq: 75 }));
+    await replace(page, newer); await fault('getItem'); await press(page, '#open-gathering');
+    assert.equal(await stored(page), canonicalStringify(newer));
+    assert.deepEqual([(await call(page, 'save')).reason, (await call(page, 'snapshot')).opened], ['storage', true]);
+    assert.equal((await call(page, 'banner')).count, 1);
+  });
+  await step('reading storage again does not claim that a refused change was saved', async () => {
+    const first = readyEnvelope({ save_seq: 76 });
+    await start(first); await fault('getItem'); await press(page, '#open-gathering');
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    assert.equal(await stored(page), canonicalStringify(first));
+    assert.match(await page.locator('#save-status').textContent(), /visit-only/i);
+    assert.equal((await call(page, 'snapshot')).opened, true);
+  });
+  await step('neither recovery decision uses an unreadable save, and either can be retried', async () => {
+    await start(readyEnvelope({ save_seq: 21 }));
+    const older = godotEnvelope({ save_seq: 22, visited_neighbors: ['bea'] });
+    await seed(other.page, canonicalStringify(older)); await page.bringToFront(); await page.locator('#recover-save').waitFor();
+    for (const button of ['#recover-save', '#recover-skip']) {
+      await fault('getItem'); await press(page, button);
+      assert.match(await page.locator('[data-recovery] .grid-message').innerText(), /storage is unavailable/i);
+      assert.deepEqual((await call(page, 'snapshot')).visited, MET);
+      assert.equal(await stored(page), canonicalStringify(older));
+    }
+    await press(page, '#recover-save'); await written(page, 22, { visited_neighbors: MET });
+  });
+  await step('restart requires the confirmed save, a successful removal and an absent key', async () => {
+    const first = readyEnvelope({ save_seq: 30 }), newer = readyEnvelope({ save_seq: 30, history_read: true });
+    await start(first); await press(page, '#settings-button'); await press(page, '#restart');
+    for (const [method, ignore] of [['getItem'], ['removeItem'], ['removeItem', true]]) {
+      await fault(method, ignore); await press(page, '#confirm-restart');
+      assert.equal(await stored(page), canonicalStringify(first));
+      assert.deepEqual((await call(page, 'snapshot')).visited, MET);
+      assert.ok(await page.locator('#confirm-restart').isVisible());
+    }
+    await replace(page, newer); await press(page, '#confirm-restart');
+    assert.equal(await stored(page), canonicalStringify(newer), 'a changed save with the same sequence needs a new confirmation');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'cancel-restart');
+    const changedAgain = { ...newer, save_seq: 31 };
+    await replace(other.page, changedAgain);
+    await until(page, () => window.tenderloin.save().seq === 31, null, 'the event changes the save before restart');
+    await press(page, '#confirm-restart'); assert.equal(await stored(page), canonicalStringify(changedAgain));
+    await press(page, '#confirm-restart'); assert.equal(await stored(page), null);
+  });
+  for (const delayed of [false, true]) await step(`hosting reconfirms a changed invitation (${delayed ? 'delayed event' : 'two active tabs'})`, async () => {
+    const original = hostedEnvelope({ save_seq: 80, hosting: { ...hostedEnvelope().hosting, results: [] } });
+    await start(original); await press(page, '#host-afternoon');
+    if (delayed) {
+      const newer = structuredClone(original); newer.save_seq++; newer.hosting.draft.story = 'future';
+      await replace(page, newer);
+    } else {
+      await boot(other.page); await dismissCard(other.page, w, await cardCheck(other.page, true));
+      await press(other.page, '#host-afternoon'); await press(other.page, '#host-story-future'); await page.bringToFront();
+      await until(page, () => window.tenderloin.save().seq === 81, null, 'tab A adopts tab B’s new choice');
+    }
+    const raw = await stored(page);
+    await press(page, '#host-complete');
+    assert.equal(await stored(page), raw, 'the first click does not freeze an unseen choice');
+    assert.equal(await page.locator('#host-story-future').getAttribute('aria-pressed'), 'true');
+    assert.equal((await call(page, 'banner')).count, 0);
+    await press(page, '#host-complete');
+    const receipt = await written(page, 81, { save_seq: 82 });
+    assert.deepEqual(receipt.env.hosting.results, [{ id: 'stories', value: 'future' }]);
+    // The other tab finishes the next activity with a valid listening round.
+    const completed = receipt.env;
+    completed.save_seq++;
+    completed.hosting.draft.pattern = 0;
+    completed.hosting.results.push({ id: 'beats', value: 0 });
+    await replace(delayed ? page : other.page, completed);
+    if (!delayed) await until(page, () => window.tenderloin.save().seq === 83, null, 'the other tab recorded the listening round');
+    await press(page, '#host-complete');
+    assert.equal(await stored(page), canonicalStringify(completed), 'the stale click cannot complete the next activity');
+    assert.match(await page.locator('dialog[open] .grid-message').innerText(), /already recorded/i);
+  });
+  for (const delayed of [false, true]) await step(`hosting edits refresh stale controls (${delayed ? 'delayed event' : 'two active tabs'})`, async () => {
+    const beats = hostedEnvelope({ save_seq: 83 }); beats.hosting.results.length = 1;
+    await start(beats); await press(page, '#host-afternoon');
+    const changeBeforeClick = async (env, control) => {
+      env.save_seq++;
+      await replace(delayed ? page : other.page, env);
+      if (!delayed) await until(page, seq => window.tenderloin.save().seq === seq, env.save_seq, 'the other tab changed the draft');
+      await press(page, control);
+      assert.equal(await stored(page), canonicalStringify(env), `${control} did not overwrite an unseen edit`);
+    };
+    beats.hosting.draft.pattern = 84;
+    await changeBeforeClick(beats, '#host-beat-0');
+    assert.equal(await page.locator('#host-beat-0').getAttribute('aria-pressed'), 'false');
+    await press(page, '#host-rhythm');
+    beats.hosting.draft.pattern = 85;
+    await changeBeforeClick(beats, '#rhythm-pad-0');
+    assert.equal(await page.locator('#rhythm-pad-0').getAttribute('aria-pressed'), 'true');
+    beats.hosting.draft.pattern = 84;
+    await changeBeforeClick(beats, '#rhythm-listen');
+    assert.equal(await page.locator('#rhythm-pad-0').getAttribute('aria-pressed'), 'false');
+    await press(page, '#rhythm-listen');
+    const cleared = await written(page, beats.save_seq, { save_seq: beats.save_seq + 3 });
+    assert.equal(cleared.env.hosting.draft.pattern, 0, 'Listen clears all three visible hits on retry');
+    cleared.env.hosting.results.push({ id: 'beats', value: 0 });
+    await changeBeforeClick(cleared.env, '#rhythm-pad-0');
+    assert.equal((await call(page, 'rhythm')).practice, true, 'a completed pattern reopens as practice');
+    await press(page, '#rhythm-pad-0');
+    assert.equal((await call(page, 'rhythm')).pattern, 1, 'the practice pads respond');
+    await press(page, '#rhythm-complete');
+    assert.equal((await call(page, 'rhythm')).pattern, 0, 'Reset Practice restores the hosted pattern');
+    assert.equal(await stored(page), canonicalStringify(cleared.env), 'practice leaves the completed save alone');
+
+    const art = hostedEnvelope({ save_seq: 91 }); art.hosting.results.length = 3;
+    await start(art); await press(page, '#host-afternoon');
+    art.hosting.draft.tiles[0] = 1;
+    await changeBeforeClick(art, '#host-tile-0');
+    await press(page, '#host-tile-0');
+    const cycled = await written(page, art.save_seq, { save_seq: art.save_seq + 1 });
+    assert.equal(cycled.env.hosting.draft.tiles[0], 2, 'retry cycles the refreshed tile once');
+  });
+  await step('Rhythm Circle only completes the pattern shown on its pads', async () => {
+    const beats = hostedEnvelope({ save_seq: 83 }); beats.hosting.results.length = 1;
+    await start(beats); await press(page, '#host-afternoon'); await press(page, '#host-rhythm'); await press(page, '#rhythm-step-cues');
+    for (const [tab, pattern, pad] of [[other.page, 84, 0], [page, 86, 1]]) {
+      beats.hosting.draft.pattern = pattern; beats.save_seq++; await replace(tab, beats);
+      if (tab === other.page) await until(page, () => window.tenderloin.save().seq === 84, null, 'the other tab changed the beats');
+      await press(page, '#rhythm-complete');
+      assert.equal(await stored(page), canonicalStringify(beats), 'no unseen beats are committed');
+      assert.equal((await call(page, 'rhythm')).stepCues, true);
+      assert.equal(await page.locator('#rhythm-pad-' + pad).getAttribute('aria-pressed'), String(!!(pattern & 1 << pad)));
+      assert.equal((await call(page, 'banner')).count, 0);
+    }
+    await press(page, '#rhythm-complete');
+    const receipt = await written(page, 85, { save_seq: 86 });
+    assert.deepEqual(receipt.env.hosting.results[1], { id: 'beats', value: 86 });
+    assert.equal((await call(page, 'rhythm')).open, false);
+  });
+  clean(log); clean(other.log); await context.close();
+}
+
 // Seeded saves: a held save, a save at the budget, the Chapter 3 card from the last loan, and Open after another tab cleared the save.
 async function seeded(w) {
   const context = await newContext(w), { page, log } = await newPage(context, `seeded-${w.name}`);
@@ -1027,6 +1202,17 @@ async function seeded(w) {
     assert.ok(c.line.startsWith('Chapter 3: Another Afternoon · Next: '), c.line);
     return { line: c.line };
   });
+  await step(`${w.name} an Open Floor choice survives reload before the keepsake`, async () => {
+    await start(canonicalStringify(readyEnvelope({ save_seq: 20 })));
+    await walkTo(page, w, 'bea'); await press(page, '#choose-floor');
+    assert.equal((await envelope(page)).env.gathering_layout, 'floor');
+    await boot(page); await dismissCard(page, w, await cardCheck(page, true));
+    await press(page, '#open-gathering'); await press(page, '#stay-block');
+    await dismissCard(page, w, await cardCheck(page, false));
+    await press(page, '#make-keepsake'); await press(page, '#take-keepsake');
+    assert.equal((await envelope(page)).env.epilogue.photo.layout, 'floor');
+    assert.match(await page.locator('.keepsake-image').getAttribute('alt'), /Open Floor/);
+  });
   await step(`${w.name} Open after another tab cleared the save opens nothing`, async () => {
     await start(canonicalStringify(readyEnvelope({ save_seq: 5 })));
     await page.evaluate(key => localStorage.removeItem(key), GODOT_SAVE_KEY); // as another tab whose storage event has not arrived
@@ -1035,6 +1221,8 @@ async function seeded(w) {
     assert.equal(await toastText(page), CLEARED_NOT_SAVED, 'and that the opening no longer applies');
     assert.equal(await page.evaluate(() => !!document.querySelector('dialog[open]')), false, 'no opening dialog for an unopened block');
     assert.equal((await call(page, 'snapshot')).opened, false); assert.equal(await stored(page), null, 'nothing was written');
+    assert.equal((await call(page, 'banner')).count, 0, 'a rejected opening has no banner');
+    assert.notEqual((await call(page, 'sound')).rewardLastCue, 'block_opened', 'a rejected opening has no chime');
     return { toast: await toastText(page) };
   });
   await step(`${w.name} a change that no longer applies says so inside the open dialog`, async () => {
@@ -1051,7 +1239,10 @@ async function seeded(w) {
     const seen = await page.evaluate(() => { const n = document.querySelector('#modal-notice'), r = n.getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return { uncovered: n.contains(hit), role: n.getAttribute('role'), inDialog: !!n.closest('dialog[open]'), title: document.querySelector('#modal-title')?.textContent }; });
     assert.deepEqual(seen, { uncovered: true, role: 'status', inDialog: true, title: 'Bea' }, 'the notice is a status line inside the modal dialog, where it can be seen and read out');
     assert.equal(await stored(page), opened, 'nothing was written');
-    await press(page, '#close-modal'); await closed(page);
+    await press(page, '#close-modal');
+    // Closing Bea opens the adopted chapter on the next frame. Waiting for a gap between dialogs races that frame.
+    const chapter = await cardCheck(page, false); assert.equal(chapter.num, 2);
+    await dismissCard(page, w, chapter);
     assert.equal(await toastText(page), expected, 'closing the dialog carries the notice to the toast');
     return { notice: expected };
   });
@@ -2345,7 +2536,7 @@ try {
   browser = isFirefox ? await firefox.launch({ channel: 'moz-firefox', headless: true, firefoxUserPrefs: { 'ui.prefersReducedMotion': 1 } }) : await chromium.launch({ ...(channel === 'bundled' ? {} : { channel }), headless: true });
   for (const w of WIDTHS) { if (SUITES.includes('journey')) await journey(w); if (SUITES.includes('guard')) await guard(w); if (SUITES.includes('ending')) await endingSuite(w); if (SUITES.includes('phase2')) await phase2Suite(w); if (SUITES.includes('visits')) await visitsSuite(w); }
   const wide = WIDTHS.find(w => !w.touch);
-  if (wide) { if (SUITES.includes('tabs')) { await twoTabs(wide); await recoveryCases(wide); await editionSwap(wide); } if (SUITES.includes('restart')) await restartSafety(wide); if (SUITES.includes('seeded')) await seeded(wide); if (SUITES.includes('music')) await musicSuite(wide); if (SUITES.includes('characters')) await charactersSuite(wide); }
+  if (wide) { if (SUITES.includes('tabs')) { await twoTabs(wide); await recoveryCases(wide); await editionSwap(wide); } if (SUITES.includes('restart')) await restartSafety(wide); if (SUITES.includes('seeded')) { await saveSafety(wide); await seeded(wide); } if (SUITES.includes('music')) await musicSuite(wide); if (SUITES.includes('characters')) await charactersSuite(wide); }
   await step('every checked screen outside the journeys keeps 44 px targets and its close button clear', async () => {
     assert.deepEqual(undersized, [], 'every checked screen keeps its interactive targets at least 44 px');
     assert.deepEqual(underClose, [], "no text is drawn under a dialog's close button");

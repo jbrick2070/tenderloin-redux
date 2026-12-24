@@ -1,23 +1,34 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
+import { loadFieldGuideData } from '../scripts/field-guide-data.mjs';
+import { deriveOverrides } from '../scripts/apply-field-survey.mjs';
 
 // Fresh contexts contain synthetic field records only. This test owns its server.
 const playwright = process.env.PLAYWRIGHT_MODULE;
 const { chromium, devices } = await import(playwright ? pathToFileURL(playwright).href : 'playwright');
 const out = process.env.FIELD_GUIDE_EVIDENCE || 'artifacts/field-guide-browser';
 await mkdir(out, { recursive: true });
-const sourcePaths = ['scripts/serve-godot.mjs', 'tools/field-guide/index.html', 'godot/data/buildings.json', 'tests/field-guide-browser.mjs'];
+const sourcePaths = [
+  'scripts/serve-godot.mjs', 'scripts/field-guide-data.mjs', 'scripts/apply-field-survey.mjs', 'scripts/build-lidar-2023.mjs', 'scripts/build-godot-data.mjs',
+  'tools/field-guide/index.html', 'godot/data/buildings.json', 'godot/data/lidar_2023.json', 'tests/field-guide-browser.mjs',
+];
 const digest = b => createHash('sha256').update(b).digest('hex');
 const sourceHashes = async () => Object.fromEntries(await Promise.all(sourcePaths.map(async p => [p, digest(await readFile(p))])));
 const sourceBefore = await sourceHashes();
 const html = await readFile('tools/field-guide/index.html');
-const geometry = await readFile('godot/data/buildings.json');
+const city = JSON.parse(await readFile('godot/data/buildings.json'));
+const lidar = JSON.parse(await readFile('godot/data/lidar_2023.json'));
+const retired = new Set(lidar.superseded.map(b => b.id));
+const currentIds = [...city.buildings, ...city.wider_buildings].map(b => b.id)
+  .filter(id => !retired.has(id)).concat(lidar.additions.map(b => b.id)).sort();
+assert.equal(new Set(currentIds).size, 191);
+const geometry = Buffer.from(JSON.stringify(await loadFieldGuideData()));
 const malformed = JSON.parse(geometry);
-const footprintCount = malformed.buildings.length + malformed.wider_buildings.length;
+const footprintCount = currentIds.length;
 assert.deepEqual(malformed.origin, { lat: 37.7832203, lon: -122.410784 }, 'Field Guide fallback origin matches this dataset');
 malformed.buildings[0].height_m = null;
 const freePort = await new Promise((resolve, reject) => {
@@ -77,11 +88,20 @@ try {
     }
   }
   const servedHtml = Buffer.from(await (await fetch(base + '/field-guide/')).arrayBuffer());
+  const probe = `/field-guide/preview-probe-${randomUUID()}.json`;
+  await writeFile('tools' + probe, '{}', { flag: 'wx' });
+  try {
+    assert.equal((await fetch(base + probe)).status, 404, 'the preview must not serve local survey files');
+  } finally {
+    await unlink('tools' + probe);
+  }
   const geoResponse = await fetch(base + '/field-guide/buildings.json');
   assert.equal(geoResponse.headers.get('cache-control'), 'no-store');
   const servedGeometry = Buffer.from(await geoResponse.arrayBuffer());
   assert.equal(digest(servedHtml), digest(html));
   assert.equal(digest(servedGeometry), digest(geometry));
+  const served = JSON.parse(servedGeometry);
+  assert.deepEqual([...served.buildings, ...served.wider_buildings].map(b => b.id).sort(), currentIds);
   browser = await chromium.launch({ channel: 'chrome', headless: true });
   for (const [width, height, touch] of [[1100, 760, false], [390, 667, true], [320, 667, true]]) {
     const variants = ['normal', 'not-found', 'bad-json', 'empty', 'abort', 'mixed-invalid'];
@@ -115,8 +135,10 @@ try {
         delete unchangedExport.exportedAt;
         if (!baselineExport) baselineExport = unchangedExport;
         else assert.deepEqual(unchangedExport, baselineExport, 'loading or failure preserves the complete synthetic export');
+        assert.deepEqual(unchangedExport.stops.slice(8, 10).map(s => [s.x, s.z]), [[-284.5, 95.8], [-376.2, 62.4]]);
         if (variant === 'normal') {
           assert.ok(summary.includes(`${footprintCount} footprints loaded`));
+          assert.match(summary, /1 photo attached · 1 building tagged/);
           assert.ok(pill.includes(`${footprintCount} buildings`));
           const canvas = page.locator('#mapCanvas');
           await canvas.scrollIntoViewIfNeeded();
@@ -124,9 +146,32 @@ try {
           const color = await canvas.evaluate(el => [...el.getContext('2d').getImageData(494, 306, 1, 1).data]);
           assert.deepEqual(color.slice(0, 3), [200, 125, 85], 'actual interior measured footprint pixel');
           const rect = await canvas.boundingBox();
+          assert.ok(Math.abs(rect.width * 460 / 720 - rect.height) < 1, 'map metres have the same scale on both axes');
+          assert.ok(rect.width <= width, 'the map fits the viewport');
           const x = rect.x + 493.883 * rect.width / 720;
           const y = rect.y + 305.913 * rect.height / 460;
-          if (touch) await page.touchscreen.tap(x, y); else await page.mouse.click(x, y);
+          const card = page.locator('#bldgCard');
+          // A cancelled press and an unrelated pointer release cannot select a building.
+          await canvas.evaluate(el => el.addEventListener('pointerdown', e => {
+            const at = { clientX: e.clientX, clientY: e.clientY };
+            el.dispatchEvent(new PointerEvent('pointerup', { ...at, pointerId: e.pointerId + 1 }));
+            el.dispatchEvent(new PointerEvent('pointercancel', { ...at, pointerId: e.pointerId }));
+          }, { once: true }));
+          await page.mouse.click(x, y);
+          assert.equal(await card.isVisible(), false, 'cancelled gesture ends without a tap');
+          // Each move is under the tap threshold. The total pan is in CSS pixels on every canvas size.
+          const dx = 36, dy = 18;
+          await page.mouse.move(x, y);
+          await page.mouse.down();
+          await page.mouse.move(x + dx, y + dy, { steps: 18 });
+          await page.mouse.up();
+          assert.equal(await card.isVisible(), false, 'slow drag does not select a building');
+          const moved = await canvas.evaluate((el, { dx, dy }) => {
+            const rect = el.getBoundingClientRect();
+            return [...el.getContext('2d').getImageData(494 + dx * el.width / rect.width, 306 + dy * el.height / rect.height, 1, 1).data];
+          }, { dx, dy });
+          assert.deepEqual(moved.slice(0, 3), color.slice(0, 3), 'the footprint follows the pointer');
+          if (touch) await page.touchscreen.tap(x + dx, y + dy); else await page.mouse.click(x + dx, y + dy);
           assert.match(await page.locator('#bldgTitle').innerText(), /201006\.0000957/);
           assert.equal(await page.locator('#bldgCard').isVisible(), true);
         } else {
@@ -160,6 +205,66 @@ try {
         await context.close();
       }
     }
+  }
+  // Exercise real outlines and old observations together, including a save and reload.
+  {
+    const oldNine = { shots: {}, tags: ['Red Brick'], notes: 'Original pin', photos: [] };
+    const oldBuildings = {
+      '201006.0004056': { tags: ['Red Brick'], photos: [] },
+      '201006.0005472': { tags: ['Cream Stucco'], photos: [] },
+      '201006.0010048': { facade: '#123456', photos: [] },
+    };
+    const prior = JSON.stringify({
+      stops: { 'stop-09-145-leavenworth': oldNine, 'stop-10-361-turk': { shots: {}, tags: [], notes: '', photos: [] } },
+      buildings: oldBuildings,
+    });
+    const context = await browser.newContext({
+      viewport: { width: 1100, height: 760 },
+      storageState: { cookies: [], origins: [{ origin: base, localStorage: [{ name: key, value: prior }] }] },
+    });
+    const page = await context.newPage();
+    const pageErrors = [];
+    observe(page, pageErrors);
+    await page.goto(base + '/field-guide/', { waitUntil: 'networkidle' });
+    const canvas = page.locator('#mapCanvas');
+    const rect = await canvas.boundingBox();
+    const tap = (x, y) => page.mouse.click(rect.x + x * rect.width / 720, rect.y + y * rect.height / 460);
+    // At the initial zoom (663,332) is inside the courtyard of 201006.0004499.
+    const courtyard = await canvas.evaluate(el => [...el.getContext('2d').getImageData(663, 332, 1, 1).data]);
+    assert.deepEqual(courtyard.slice(0, 3), [19, 34, 38], 'the courtyard is unfilled');
+    await tap(663, 332);
+    assert.equal(await page.locator('#bldgCard').isVisible(), false, 'the courtyard cannot select the surrounding building');
+    await tap(654, 319);
+    assert.match(await page.locator('#bldgTitle').innerText(), /201006\.0004499/);
+    await tap(160, 339);
+    const id = 'osm:way/1258857968';
+    assert.equal(await page.locator('#bldgTitle').innerText(), 'Building ID: ' + id);
+    await page.locator('#bldgTagGrid button').first().click();
+    const png = await page.evaluate(() => document.createElement('canvas').toDataURL().split(',')[1]);
+    await page.locator('#bldgPhotoInput').setInputFiles({ name: 'sample.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
+    await page.waitForFunction(() => document.querySelector('#bldgDetails').textContent.includes('1 photo'));
+    await page.locator('#stopChips button').nth(9).click();
+    await page.locator('#tagGrid button').first().click();
+    await page.reload({ waitUntil: 'networkidle' });
+    const pack = await exportPack(page);
+    assert.deepEqual(pack.stops[8].survey, oldNine);
+    assert.deepEqual(pack.stops.slice(8, 10).map(s => [s.x, s.z]), [[-298, 5], [-376.2, 62.4]], 'only existing observations keep the old pin');
+    assert.deepEqual(pack.stops[9].survey.tags, ['Red Brick']);
+    assert.deepEqual(pack.buildings[id].tags, ['Red Brick']);
+    assert.equal(pack.buildings[id].photos[0].buildingId, id);
+    assert.equal(pack.buildings[id].photos[0].filename, 'TL-bldg-osm_way_1258857968-1.jpg');
+    const { overrides, report } = deriveOverrides(pack, JSON.parse(geometry));
+    assert.deepEqual(Object.keys(overrides).sort(), ['osm:way/1059931715', id]);
+    assert.deepEqual(report.stopMatches['stop-09-145-leavenworth'], []);
+    assert.deepEqual(report.stopMatches['stop-10-361-turk'], ['osm:way/1059931715']);
+    assert.deepEqual(report.retiredIds.sort(), Object.keys(oldBuildings).sort());
+    assert.equal(report.photosIgnored, 1);
+    assert.equal(report.notesIgnored, 1);
+    delete pack.buildings[id];
+    assert.deepEqual(pack.buildings, oldBuildings, 'retired building records remain distinct');
+    assert.deepEqual(pageErrors, []);
+    await context.close();
+    evidence.currentFootprintsVerified = true;
   }
   // A delayed response exposes the real loading state before geometry arrives.
   {

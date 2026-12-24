@@ -112,7 +112,7 @@
     }
     #mapCanvas {
       width: 100%;
-      height: 430px;
+      height: auto;
       display: block;
       touch-action: none;
       cursor: grab;
@@ -129,7 +129,6 @@
       gap: 8px;
     }
     .map-pill {
-      pointer-events: auto;
       background: rgba(18, 32, 36, 0.9);
       border: 1px solid var(--border);
       padding: 6px 10px;
@@ -138,18 +137,28 @@
       color: var(--gold);
     }
     .map-controls {
-      position: absolute;
-      bottom: 12px;
-      right: 12px;
+      padding: 8px 10px;
       display: flex;
+      flex-wrap: wrap;
+      align-items: center;
       gap: 6px;
     }
+    .map-credit {
+      flex: 1;
+      font-size: 0.75rem;
+      color: var(--muted);
+    }
+    .map-credit a { color: var(--teal); }
     .guide-pane {
       padding: 14px;
       overflow-y: auto;
       max-height: calc(100vh - 64px);
     }
     @media (max-width: 860px) {
+      header { position: static; }
+      .map-pane { min-height: 0; }
+      .map-overlay { position: static; padding: 8px 10px; flex-wrap: wrap; }
+      .map-credit { flex-basis: 100%; }
       .guide-pane { max-height: none; }
     }
     .stop-selector {
@@ -326,6 +335,7 @@
       </div>
       <canvas id="mapCanvas" width="720" height="460"></canvas>
       <div class="map-controls">
+        <small class="map-credit">DataSF buildings (2010) · USGS 3DEP (2023) · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a></small>
         <button id="zoomInBtn" type="button">＋</button>
         <button id="zoomOutBtn" type="button">－</button>
         <button id="resetViewBtn" type="button">Full Corridor</button>
@@ -363,7 +373,7 @@
         <strong>Quick Surface & Architecture Tags (Tap what you see):</strong>
         <div class="tag-grid" id="tagGrid"></div>
 
-        <strong>Field Notes for Claude / Antigravity:</strong>
+        <label for="notesInput"><strong>Field notes</strong></label>
         <textarea id="notesInput" placeholder="E.g., Red brick upper floors, dark green ground-floor awning, gold 'Market' lettering, 3 rounded bay window columns…"></textarea>
 
         <div class="photo-strip" id="photoStrip"></div>
@@ -526,8 +536,8 @@
         id: "stop-09-145-leavenworth",
         num: 9,
         name: "145 Leavenworth St (8th-Floor Window & Mid-Block Bays)",
-        x: -298.0, z: 5.0,
-        stand: "Walk half a block south on Leavenworth between Eddy and Turk, looking up at the 8-story apartment facade at 145 Leavenworth.",
+        x: -284.5, z: 95.8,
+        stand: "Look toward the 145 Leavenworth facade south of Turk. The pin marks the approximate frontage.",
         shots: [
           "Upward shot of the full 8-story brick/stucco facade & top-floor windows",
           "Entryway arch, lobby doors & ground-floor stonework",
@@ -538,8 +548,8 @@
         id: "stop-10-361-turk",
         num: 10,
         name: "361 Turk St ('So What' Musical-Staff Awning)",
-        x: -332.0, z: 56.0,
-        stand: "Walk just west of Leavenworth on Turk St to 361 Turk St on the south side.",
+        x: -376.2, z: 62.4,
+        stand: "Look toward 361 Turk on the south side of Turk, west of Leavenworth. The pin marks the approximate frontage.",
         shots: [
           "Close-up of the ground-floor awning & storefront at 361 Turk",
           "Full building facade above 361 Turk St",
@@ -614,6 +624,18 @@
       }
     } catch {}
 
+    // Older saves keyed observations by stop ID alone. Keep those observations
+    // at their original pins when exporting, even after a reload.
+    const oldPins = {
+      "stop-09-145-leavenworth": [-298, 5],
+      "stop-10-361-turk": [-332, 56]
+    };
+    function hasObservations(rec) {
+      return !!(rec && (Object.values(rec.shots || {}).some(Boolean) ||
+        rec.photos?.length || rec.tags?.length || rec.notes?.trim()));
+    }
+    state.oldPinIds ??= Object.keys(oldPins).filter(id => hasObservations(state.stops[id]));
+
     // Browser storage holds a few megabytes, about 16 photos. Past that, notes, tags and the photos already stored keep saving,
     // and the page says which photos are only on this screen until they are exported.
     // The 3D and 2D games save in the same storage, so the guide leaves room for a full game save and a copy of one (64 KB
@@ -648,6 +670,7 @@
     }
 
     function saveState() {
+      state.oldPinIds = state.oldPinIds.filter(id => hasObservations(state.stops[id]));
       const photos = allPhotos();
       if ([...storedPhotos].some(p => !photos.includes(p))) noRoomFor.clear();
       const wanted = photos.filter(p => !noRoomFor.has(p));
@@ -726,18 +749,15 @@
       for (const stop of PHOTO_STOPS) {
         const rec = state.stops[stop.id];
         if (!rec) continue;
-        const checkedCount = Object.values(rec.shots || {}).filter(Boolean).length;
-        const photoCount = (rec.photos || []).length;
-        totalPhotos += photoCount;
-        if (checkedCount > 0 || photoCount > 0 || (rec.tags && rec.tags.length > 0) || (rec.notes && rec.notes.trim())) {
-          completedStops++;
-        }
+        totalPhotos += photosOf(rec).length;
+        if (hasObservations(rec)) completedStops++;
       }
+      for (const rec of Object.values(state.buildings || {})) totalPhotos += photosOf(rec).length;
       const bldgOverrides = Object.keys(state.buildings || {}).length;
       const mapSummary = geometryStatus === "loaded" ? `${allBuildings.length} footprints loaded` :
         geometryStatus === "loading" ? "loading footprints" : "map footprints unavailable";
       document.getElementById("progressSummary").textContent =
-        `${completedStops}/${PHOTO_STOPS.length} stops logged · ${totalPhotos} photos attached · ${bldgOverrides} individual buildings tagged (${mapSummary})`;
+        `${completedStops}/${PHOTO_STOPS.length} stops logged · ${totalPhotos} photo${totalPhotos === 1 ? "" : "s"} attached · ${bldgOverrides} building${bldgOverrides === 1 ? "" : "s"} tagged (${mapSummary})`;
       document.getElementById("mapStatusPill").textContent = geometryStatus === "loaded"
         ? `Tap any numbered stop (1–${PHOTO_STOPS.length}) or any of the ${allBuildings.length} buildings`
         : geometryStatus === "loading" ? "Loading map footprints; photo stops are available."
@@ -784,20 +804,20 @@
         ctx.stroke();
       }
 
-      // Draw 188 buildings
+      // Each polygon has an exterior and may have interior courtyard rings.
       for (const b of allBuildings) {
         const isSelected = state.selectedBuildingId === b.id;
         const hasTag = Boolean(state.buildings[b.id]);
         for (const poly of b.polygons || []) {
-          const ring = poly.rings && poly.rings[0];
-          if (!ring || ring.length < 3) continue;
           ctx.beginPath();
-          ring.forEach((pt, idx) => {
-            const { px, py } = worldToScreen(pt[0], pt[1]);
-            if (idx === 0) ctx.moveTo(px, py);
-            else ctx.lineTo(px, py);
-          });
-          ctx.closePath();
+          for (const ring of poly.rings) {
+            ring.forEach((pt, idx) => {
+              const { px, py } = worldToScreen(pt[0], pt[1]);
+              if (idx === 0) ctx.moveTo(px, py);
+              else ctx.lineTo(px, py);
+            });
+            ctx.closePath();
+          }
           const surveyedFacade = hasTag && state.buildings[b.id].facade;
           ctx.fillStyle = isSelected
             ? "#6fd6c5"
@@ -808,7 +828,7 @@
             : b.zone === "opening"
             ? "#c87d55"
             : "#756a5a";
-          ctx.fill();
+          ctx.fill("evenodd");
           ctx.strokeStyle = isSelected ? "#ffffff" : "#1c2d31";
           ctx.lineWidth = isSelected ? 2 : 0.8;
           ctx.stroke();
@@ -833,7 +853,7 @@
         const { px, py } = worldToScreen(s.x, s.z);
         const isActive = idx === state.activeStopIdx;
         const rec = state.stops[s.id];
-        const isDone = rec && (Object.values(rec.shots || {}).some(Boolean) || (rec.photos || []).length > 0);
+        const isDone = hasObservations(rec);
         ctx.beginPath();
         ctx.arc(px, py, isActive ? 13 : 10, 0, Math.PI * 2);
         ctx.fillStyle = isActive ? "#ffe094" : isDone ? "#3ca374" : "#cf6d51";
@@ -866,7 +886,7 @@
       container.innerHTML = "";
       PHOTO_STOPS.forEach((s, idx) => {
         const rec = state.stops[s.id];
-        const isDone = rec && (Object.values(rec.shots || {}).some(Boolean) || (rec.photos || []).length > 0);
+        const isDone = hasObservations(rec);
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "stop-chip" + (idx === state.activeStopIdx ? " active" : "") + (isDone ? " done" : "");
@@ -893,7 +913,8 @@
       const gps = gameXZToLatLon(stop.x, stop.z);
       document.getElementById("stopTitle").textContent = `#${stop.num}. ${stop.name}`;
       document.getElementById("stopCoords").textContent =
-        `Game 3D: (${stop.x.toFixed(1)}m, ${stop.z.toFixed(1)}m) · GPS: ${gps.lat}, ${gps.lon}`;
+        `Game 3D: (${stop.x.toFixed(1)}m, ${stop.z.toFixed(1)}m) · GPS: ${gps.lat}, ${gps.lon}` +
+        (state.oldPinIds.includes(stop.id) ? " · This stop has moved. Saved observations export with the original pin. Tap the building to tag its current footprint." : "");
       document.getElementById("stopStand").textContent = `🧭 Where to stand: ${stop.stand}`;
       document.getElementById("gmapsLink").href =
         `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${gps.lat},${gps.lon}`;
@@ -1041,7 +1062,7 @@
       drawMap();
     });
 
-    // Point-in-polygon check for tapping any of the 188 buildings
+    // Test a point against one exterior or courtyard boundary.
     function pointInRing(x, z, ring) {
       let inside = false;
       for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
@@ -1150,7 +1171,7 @@
       for (const file of files) {
         const compressed = await compressImageFile(file);
         state.buildings[bId].photos.push({
-          filename: `TL-bldg-${bId}-${state.buildings[bId].photos.length + 1}.jpg`,
+          filename: `TL-bldg-${String(bId).replace(/[^A-Za-z0-9._-]/g, "_")}-${state.buildings[bId].photos.length + 1}.jpg`,
           buildingId: bId,
           capturedAt: new Date().toISOString(),
           dataUrl: compressed.dataUrl
@@ -1164,30 +1185,39 @@
     });
 
     // Map pan/zoom & tap interaction
-    let dragging = false;
-    let dragStart = { x: 0, y: 0 };
-    let moved = false;
+    let drag = null;
 
     canvas.addEventListener("pointerdown", (e) => {
-      dragging = true;
-      moved = false;
-      dragStart = { x: e.clientX, y: e.clientY };
+      if (drag || e.button !== 0) return;
       canvas.setPointerCapture(e.pointerId);
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, cx: view.cx, cz: view.cz, moved: false };
     });
 
-    canvas.addEventListener("pointermove", (e) => {
-      if (!dragging) return;
-      const dx = e.clientX - dragStart.x;
-      const dy = e.clientY - dragStart.y;
-      if (Math.hypot(dx, dy) > 4) moved = true;
-      view.cx -= dx / view.scale;
-      view.cz -= dy / view.scale;
-      dragStart = { x: e.clientX, y: e.clientY };
+    function panMap(e) {
+      if (drag?.id !== e.pointerId) return;
+      const dx = e.clientX - drag.x;
+      const dy = e.clientY - drag.y;
+      // Measure from the initial press so many small moves still count as a drag.
+      if (!drag.moved && Math.hypot(dx, dy) <= 4) return;
+      drag.moved = true;
+      const rect = canvas.getBoundingClientRect();
+      view.cx = drag.cx - dx * canvas.width / rect.width / view.scale;
+      view.cz = drag.cz - dy * canvas.height / rect.height / view.scale;
       drawMap();
-    });
+    }
+
+    function cancelPan(e) {
+      if (drag?.id === e.pointerId) drag = null;
+    }
+    canvas.addEventListener("pointermove", panMap);
+    canvas.addEventListener("pointercancel", cancelPan);
+    canvas.addEventListener("lostpointercapture", cancelPan);
 
     canvas.addEventListener("pointerup", (e) => {
-      dragging = false;
+      if (drag?.id !== e.pointerId) return;
+      panMap(e);
+      const moved = drag.moved;
+      drag = null;
       if (moved) return;
       const rect = canvas.getBoundingClientRect();
       const px = ((e.clientX - rect.left) / rect.width) * canvas.width;
@@ -1206,11 +1236,13 @@
         }
       }
 
-      // 2. Check if user tapped one of the 188 buildings
+      // 2. A courtyard is open space, even when surrounded by a building.
       const worldPt = screenToWorld(px, py);
       for (const b of allBuildings) {
         for (const poly of b.polygons || []) {
-          if (poly.rings && poly.rings[0] && pointInRing(worldPt.x, worldPt.z, poly.rings[0])) {
+          const [exterior, ...holes] = poly.rings;
+          if (pointInRing(worldPt.x, worldPt.z, exterior) &&
+              !holes.some(hole => pointInRing(worldPt.x, worldPt.z, hole))) {
             selectBuilding(b);
             drawMap();
             return;
@@ -1287,11 +1319,16 @@
         schema: "tenderloin-redux.field-survey.v1",
         exportedAt: new Date().toISOString(),
         origin: ORIGIN,
-        stops: PHOTO_STOPS.map(s => ({
-          ...s,
-          gps: gameXZToLatLon(s.x, s.z),
-          survey: state.stops[s.id] || { shots: {}, tags: [], notes: "", photos: [] }
-        })),
+        stops: PHOTO_STOPS.map(s => {
+          const oldPin = state.oldPinIds.includes(s.id);
+          const [x, z] = oldPin ? oldPins[s.id] : [s.x, s.z];
+          return {
+            ...s, x, z,
+            stand: oldPin ? "Original survey pin. The guide now uses a different location." : s.stand,
+            gps: gameXZToLatLon(x, z),
+            survey: state.stops[s.id] || { shots: {}, tags: [], notes: "", photos: [] }
+          };
+        }),
         buildings: state.buildings
       };
       const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });

@@ -410,13 +410,13 @@ func guide_gem_material() -> BaseMaterial3D:
 	return gem.material_override as BaseMaterial3D if gem != null else null
 
 ## Sky and depth fog from spike 0b (docs/first-person-advice/phase0/RESULTS.md); the map view keeps
-## its flat background colour, restored exactly on exit.
+## its flat background colour. Lighting can change that colour while the sky is visible.
 func apply_sky(on: bool) -> void:
 	var env: Environment = game.world_env
 	if env == null:
 		return
 	if on:
-		map_background = {"mode": env.background_mode, "color": env.background_color, "sky": env.sky, "fog": env.fog_enabled}
+		map_background = {"mode": env.background_mode, "sky": env.sky, "fog": env.fog_enabled}
 		var sky := Sky.new()
 		var mat := ProceduralSkyMaterial.new()
 		mat.sky_top_color = Color("3f74a0")
@@ -446,7 +446,6 @@ func apply_sky(on: bool) -> void:
 		return
 	env.fog_enabled = bool(map_background["fog"])
 	env.background_mode = int(map_background["mode"])
-	env.background_color = map_background["color"]
 	env.sky = map_background["sky"]
 	map_background = {}
 

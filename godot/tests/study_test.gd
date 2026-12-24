@@ -1524,6 +1524,7 @@ func run() -> void:
 		elif not o_mesh.visible:
 			superseded_ok = false
 	require(superseded_ok, "2010 footprints a newer building replaced are hidden, have no roof details, and leave physics and 2D collision")
+	verify_wall_projections(study)
 	var adds_ok: bool = study.get_node_or_null(study.CURRENT_BUILDINGS_NODE) != null and study.lidar_additions.size() == 8 and study.addition_meshes.size() == 8
 	var add_names := []
 	for a_i in range(study.lidar_additions.size()):
@@ -1920,6 +1921,7 @@ func run() -> void:
 	bad_lay_env["gathering_layout"] = "roof"
 	require(study.apply_save_envelope(JSON.stringify(bad_lay_env)) and study.gathering_layout == "" and study.visited_neighbors.size() == 5, "an invalid saved layout is dropped without resetting other progress")
 	require(study.choose_gathering_layout("floor"), "choose Open Floor before opening")
+	require(study.apply_save_envelope(JSON.stringify(study.build_save_envelope())) and study.gathering_layout == "floor", "a reload before opening keeps Open Floor")
 	study.place_mural_motif("sun", 1, 0)
 	study.place_mural_motif("wave", 3, 1)
 	study.place_mural_motif("rise", 5, 2)
@@ -3742,6 +3744,45 @@ func verify_scene_overlay_bounds(study: Node, context: String) -> void:
 		for previous in occupied:
 			require(not rect.intersects(previous), "caption clears other text: " + context)
 		occupied.append(rect)
+
+func verify_wall_projections(study: Node) -> void:
+	var current := {}
+	for building in study.current_buildings:
+		current[building.id] = building.polygons
+	require(not study.storefront_light_spots.is_empty(), "the street has storefront emitters")
+	for spot in study.storefront_light_spots:
+		require(current.has(spot.id), "hidden building %s must not emit storefront light" % spot.id)
+		var faces_out := false
+		for polygon in current.get(spot.id, []):
+			if study.is_point_in_building_polygon(spot.mid - spot.normal * 0.1, polygon) and not study.is_point_in_building_polygon(spot.mid + spot.normal * 0.1, polygon):
+				faces_out = true
+				break
+		require(faces_out, "storefront points out of %s at %s" % [spot.id, spot.mid])
+
+	# A concave roof with a courtyard. Reverse both rings to test either input winding.
+	var outer := [[0,0],[16,0],[16,12],[10,12],[10,5],[6,5],[6,12],[0,12]]
+	var hole := [[2,2],[5,2],[5,5],[2,5]]
+	var mass := {"h": 14.0, "rings": [outer, hole], "vertices": [], "triangles": []}
+	var builder: Node = study.get_script().new() # Keep synthetic roof records out of the game.
+	for _direction in range(2):
+		var surface := SurfaceTool.new()
+		surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+		builder.add_lidar_roof_masses(surface, "test", [mass], 10.0, {"base": Color.WHITE, "roof": Color.WHITE, "cornice": Color.WHITE})
+		var arrays := surface.commit_to_arrays()
+		var hole_glass := false
+		var outer_glass := false
+		for i in range(arrays[Mesh.ARRAY_VERTEX].size()):
+			if arrays[Mesh.ARRAY_COLOR][i].a >= 0.95:
+				continue
+			var v: Vector3 = arrays[Mesh.ARRAY_VERTEX][i]
+			var p := Vector2(v.x, v.z)
+			require(not study.is_point_in_building_polygon(p, mass), "raised wall glass faces open space at %s" % p)
+			hole_glass = hole_glass or study.is_point_in_ring(p, hole)
+			outer_glass = outer_glass or not study.is_point_in_ring(p, outer)
+		require(hole_glass and outer_glass, "raised walls have glazing on both outer and courtyard faces")
+		outer.reverse()
+		hole.reverse()
+	builder.free()
 
 # Linear geometry oracle preserves the pre-index implementation for parity checks.
 func reference_building_containing_point(study, pt: Vector2) -> String:

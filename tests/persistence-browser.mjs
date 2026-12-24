@@ -29,6 +29,44 @@ export async function verifyPersistence(browser,{base,full,output,errors,externa
   const checks={...size,touch,privateFixture:true};
   try{
    await page.goto(base);await ready();
+   stage='stale-tab';
+   await seed(full);
+   const other = await ctx.newPage();
+   try {
+     await other.goto(new URL('index.icon.png', base).href);
+     await other.evaluate(key => localStorage.removeItem(key), SAVE);
+     await queue({version:1,core:{greeted:true}});
+     assert.equal((await storage())[SAVE], null, 'a stale import cannot resurrect progress cleared in a second tab');
+     assert.match((await snap()).progress_text, /Please reload/);
+     checks.clearedInOtherTab = true;
+   } finally { await other.close(); }
+
+   stage='read-denied';
+   await seed();
+   await page.evaluate(({key, raw}) => {
+     localStorage.setItem(key, raw);
+     const read = Storage.prototype.getItem;
+     Storage.prototype.getItem = function (k) {
+       if (k === key) {
+         Storage.prototype.getItem = read;
+         throw new DOMException('Read refused', 'SecurityError');
+       }
+       return read.call(this, k);
+     };
+   }, {key:SAVE, raw:full});
+   await queue({version:1,core:{greeted:true}});
+   assert.equal((await storage())[SAVE], full, 'a denied read cannot authorize a write');
+   assert.match((await snap()).progress_text, /Visit-only/);
+   checks.readDenied = true;
+   stage='occupied-backup';
+   const unreadable = '{"version":';
+   await page.evaluate(key => localStorage.setItem(key + '.unread', ''), SAVE);
+   await seed(unreadable);
+   await queue({version:1,core:{greeted:true}});
+   const backups = await page.evaluate(key => [localStorage.getItem(key + '.unread'), localStorage.getItem(key + '.unread2')], SAVE);
+   assert.deepEqual(backups, ['', unreadable], 'even an empty backup belongs to the earlier save');
+   assert.equal(JSON.parse((await storage())[SAVE]).version, 1);
+   checks.occupiedBackup = true;
    stage='settings';await seed();const nullBaseline=await storage();await page.evaluate(()=>window.__persistenceNullBridge=true);await sounds();warning(await snap(),true);assert.deepEqual(await storage(),nullBaseline);await capture('null-bridge-refused');await page.evaluate(()=>window.__persistenceNullBridge=false);await seed();const initial=await storage();await reject([SETTINGS]);await sounds();let s=await snap();assert.equal(s.reward_sounds_enabled,false);warning(s,true);assert.deepEqual(await storage(),initial);await capture('settings-refused');await page.reload();await ready();assert.equal((await snap()).reward_sounds_enabled,true);await reject([SETTINGS]);await sounds();warning(await snap(),true);
    await reject([]);await sounds();await sounds();s=await snap();assert.equal(s.reward_sounds_enabled,false);assert.ok(!s.progress_text.includes('visit-only'));assert.equal((await storage())[SAVE],initial[SAVE]);await page.reload();await ready();assert.equal((await snap()).reward_sounds_enabled,false);checks.settingsRecovery=true;
    stage='progress';await seed();await queue({version:1,core:{greeted:true}});const baseline=await storage();await reject([SAVE]);await queue({version:1,core:{greeted:true,history:true}});s=await snap();warning(s);assert.equal(s.history_read,true);assert.deepEqual(await storage(),baseline);assert.match(s.info_reader.text,/Visit-only/);assert.ok(!s.info_reader.text.includes('Saved to'));await capture('progress-refused');

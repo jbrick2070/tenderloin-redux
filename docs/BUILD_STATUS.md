@@ -1,6 +1,30 @@
 # Build status
 
-## Current: speed and safety sprint, on the same branch, not deployed - December 24, 2026 UTC
+## Local bug fixes and cleanup · December 24, 2026
+
+The fixes on `codex/bugfix-cleanup` build on `254272f`. They have not been deployed. The frozen classic edition and v1 save format are unchanged.
+
+| Area | What changed | Regression check |
+|---|---|---|
+| Shared saves | A failed read cannot authorize a write. Clearing progress in one tab stops an older 3D tab from bringing it back. Restart checks the result before resetting the screen. | Deny reads and deletes independently. Clear a save from a second tab, then try importing from the first. Verify that unreadable saves retain a separate copy, even when the first backup key is occupied. |
+| Hosting | A changed draft needs a fresh confirmation before an edit or completion. Rhythm Circle returns to practice when another tab has finished the beats. Rejected actions no longer announce a reward. | Change a beat, tile or invitation in a second tab. In the first tab, try editing, clearing the beats or completing the activity. Repeat with the storage event delayed. |
+| Keepsakes and size limits | A new photo follows the current gathering after reload. Existing photos stay frozen. The 2D writer reserves space for the decimal suffix Godot adds to whole numbers in optional data. | Choose Open Floor, reload, open and take a photo. A 4,082-byte fixture with seven optional integers writes back as exactly 4,096 bytes in Godot 4.7.2. |
+| Rendering and taps | Facade and roof details face outward on concave buildings. Hidden buildings no longer cast storefront lights. Returning to the map keeps the chosen light setting. 2D label taps use the drawn text width. | Check reversed rings and courtyards, switch lighting at eye level, and tap both edges of labels at several zoom levels. |
+| Field Guide | The map and importer use the same 191 footprints as the game. Courtyards stay open, and panning no longer selects a building. The preview and Pages build exclude local survey packs. | Compare all IDs, tap a courtyard, drag in small steps, export and reload a current building, then try to request a synthetic private file. |
+| Survey import | Building tags take precedence over conflicting stop tags. The importer picks the most recently modified file and skips retired IDs. An empty match cannot erase existing styles. | Test conflicting tags, same-day downloads and the three retired IDs at Serif. Stops 9 and 10 use approximate frontage points from the game. Older observations retain their original positions and miss the new targets at the default radius. |
+
+The reference router now lives in `tests/next-route-reference.mjs`. The game uses `browser-next/core.js`.
+
+**Local verification** — Syntax checks, 850 Node tests and 18 Field Guide browser cases passed. Chrome completed 84 steps across the 2D guard, seeded, restart, tabs and Phase 2 suites. A separate 42-step run covered the save and hosting fixes, including temporary read failures.
+
+The native Godot 4.7.2 suite passed. The last backup-slot adjustment was checked separately against native saves and the 1,547,244-byte web package. Street View and persistence passed in Chrome at 1100×760, 390×667 and 320×667. The smaller sizes used touch emulation.
+
+### Remaining checks
+
+- **Concurrent writes.** An exact comparison catches changes already present at read time. It cannot serialize simultaneous writes by separate tabs or protect against an older build that is still open.
+- **Release testing.** Run the uninterrupted 3D browser suite and check the map and street view on a physical phone before treating the changes as release-tested.
+
+## Speed and safety sprint, not deployed - December 24, 2026 UTC
 
 Six small stories after the review fixes below, one commit each, on `claude/charming-heisenberg-v8y6gr`. The look and the play stay the same. Times are from the test machine, without a graphics card.
 

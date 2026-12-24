@@ -4459,7 +4459,7 @@
     {
       "msgid": "Circle",
       "paths": [
-        "game.js:560"
+        "game.js:589"
       ],
       "placeholders": "",
       "length": "label"
@@ -5688,7 +5688,7 @@
     {
       "msgid": "Eight steps",
       "paths": [
-        "rhythm-ui.js:56"
+        "rhythm-ui.js:60"
       ],
       "placeholders": "",
       "length": "label"
@@ -10111,7 +10111,7 @@
     {
       "msgid": "Palette",
       "paths": [
-        "game.js:816"
+        "game.js:843"
       ],
       "placeholders": "",
       "length": "label"
@@ -11214,7 +11214,7 @@
     {
       "msgid": "Remove",
       "paths": [
-        "game.js:587"
+        "game.js:614"
       ],
       "placeholders": "",
       "length": "label"
@@ -11566,7 +11566,7 @@
     {
       "msgid": "Rhythm Circle text",
       "paths": [
-        "rhythm-ui.js:56"
+        "rhythm-ui.js:60"
       ],
       "placeholders": "",
       "length": "label"
@@ -12180,8 +12180,8 @@
       "paths": [
         "ending.habitat.TITLES[2]",
         "ending.text.GODOT_CONSTS[\"habitat_room.gd\"].TITLES[2]",
-        "game.js:787",
-        "game.js:790",
+        "game.js:814",
+        "game.js:817",
         "gathering.GATHERING_TEXT.labels.seats"
       ],
       "placeholders": "",
@@ -12689,7 +12689,7 @@
     {
       "msgid": "Sound",
       "paths": [
-        "game.js:787"
+        "game.js:814"
       ],
       "placeholders": "",
       "length": "label"
@@ -16453,7 +16453,7 @@
       "msgid": "Wave",
       "paths": [
         "bursts.BURST_DISPLAY.motifs.wave",
-        "game.js:560"
+        "game.js:589"
       ],
       "placeholders": "",
       "length": "label"

@@ -8,6 +8,7 @@
 //   music,                        the Soundtrack (enabled, starting, fileName, sketch: SketchPlayer)
 //   volume(), unlocked(),         the music volume 0-1 and Godot's reward_audio_unlocked (the first real press)
 //   toggleMusic(),                Godot toggle_music_playback; resolves to its announcement ('' when there is none)
+//   hostingKey(),                 the hosting draft shown on the pads, checked again on edits and Complete
 //   receipt(),                    Godot save_receipt in the fork's words, read after the write it reports
 //   objective(), sparks(),        the current objective text and spark_count
 //   stopWalk(), lastChapter(),    stop the street walk first; true when the current chapter is the story's last
@@ -15,7 +16,7 @@
 //                                 announcement; notice is Godot's chapter_completion_notice for the next chapter card
 // }
 // No Rhythm Circle button is marked rapid in Godot, so press-settle.js guards every one of them.
-import { RHYTHM_TEXT, BAR_FRAMES, RATE, barSamples, circleAvailable, circlePattern, closedSession, openCircle, closeCircle, toggleStep, listen, complete, afterComplete, heading, objectiveLine, readerText, pads, options, playBarGate, auditionMustStop, activeStep, lamps, lampsName } from './rhythm.js';
+import { RHYTHM_TEXT, BAR_FRAMES, RATE, barSamples, circleAvailable, circleMode, circlePattern, closedSession, openCircle, closeCircle, toggleStep, listen, complete, afterComplete, heading, objectiveLine, readerText, pads, options, playBarGate, auditionMustStop, activeStep, lamps, lampsName } from './rhythm.js';
 import { t } from './i18n.js';
 
 const esc = text => String(text).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
@@ -50,37 +51,48 @@ export function createRhythm(host) {
     const ls = lamps(pattern(), step);
     return `<svg class="rhythm-lamps" viewBox="0 0 400 70" role="img" aria-label="${esc(lampsName(ls))}"><rect width="400" height="70" rx="10" fill="#172c32"/>${ls.map(l => `<circle data-lamp="${l.step}" cx="${25 + l.step * 50}" cy="35" r="${(12 * l.scale).toFixed(1)}" fill="${l.color}" stroke="#c29e66" stroke-width="1"/>`).join('')}</svg>`;
   }
+  function refreshSession() { session = { ...openCircle(state()).session, stepCues: session.stepCues }; }
   function render(focusId = null) {
+    // A peer may have completed the beats. The next pad press belongs to the practice copy.
+    if (!session.practice && circleMode(state()) === 'practice') refreshSession();
     const opts = options(session, { musicPlaying: musicPlaying(), auditioning: auditioning() });
     const text = readerText(session.message, { mode: mode(), localName: host.music.fileName });
     host.show(`<section class="rhythm" data-rhythm><p class="eyebrow rhythm-credit">${esc(t(RHYTHM_TEXT.credit))}</p><h2 id="modal-title" tabindex="-1">${esc(heading(session))}</h2><p class="rhythm-objective">${esc(objectiveLine(host.objective(), host.sparks()))}</p><figure id="rhythm-figure" style="margin:0">${lampSVG(currentStep())}</figure><div id="rhythm-reader" class="rhythm-reader" tabindex="0" role="region" aria-label="${esc(t('Rhythm Circle text'))}">${text.split('\n').map(line => `<p>${esc(line)}</p>`).join('')}</div><div class="rhythm-pads" role="group" aria-label="${esc(t('Eight steps'))}">${pads(pattern()).map(p => `<button id="rhythm-pad-${p.step}" class="secondary-button" aria-pressed="${p.hit}" aria-label="${esc(p.name)}">${label(p.label)}</button>`).join('')}</div><div class="rhythm-options">${opts.map(o => `<button id="rhythm-${o.id}" class="secondary-button"${o.name ? ` aria-label="${esc(o.name)}"` : ''}>${label(o.label)}</button>`).join('')}</div></section>`);
-    for (let i = 0; i < 8; i++) bind(`rhythm-pad-${i}`, () => edit(toggleStep(state(), session, i), `rhythm-pad-${i}`));
-    bind('rhythm-listen', () => edit(listen(state(), session), 'rhythm-listen'));
+    const displayedHost = session.practice ? null : host.hostingKey();
+    for (let i = 0; i < 8; i++) bind(`rhythm-pad-${i}`, () => edit(toggleStep(state(), session, i), `rhythm-pad-${i}`, displayedHost));
+    bind('rhythm-listen', () => edit(listen(state(), session), 'rhythm-listen', displayedHost));
     // Godot toggle_music_playback announces, then refresh() redraws without announcing: the music line is the last word.
     bind('rhythm-music', async () => { const said = await host.toggleMusic(); if (!onScreen()) return; render('rhythm-music'); if (said) host.status(said); });
-    bind('rhythm-complete', finish);
+    bind('rhythm-complete', () => finish(displayedHost));
     bind('rhythm-step-cues', () => { session = { ...session, stepCues: !session.stepCues }; render('rhythm-step-cues'); });
     bind('rhythm-back', () => leave(true));
     bind('rhythm-play-bar', playBar);
     if (focusId) $(focusId)?.focus({ preventScroll: true });
     loop();
   }
+  // Listen clears one hit per save. Stop on a conflict and only advance the expected draft after an accepted toggle.
+  function applyActions(actions, displayedHost) {
+    return actions.every((action, i) => host.act({ ...action, displayedHost: i ? host.hostingKey() : displayedHost }));
+  }
   // Godot builds the message once host_toggle_beat has saved: the step as the save now holds it, and that write's receipt. An act()
   // may close the circle (sync), and one that returns false did not happen (a newer save took it back): it adds no message, so
   // the rebase's own notice stands.
-  function edit(out, focusId) {
+  function edit(out, focusId, displayedHost) {
     stopAudition(false);
-    const applied = out.actions.map(action => host.act(action)).every(Boolean);
+    const applied = applyActions(out.actions, displayedHost);
     if (!onScreen()) return;
     if (applied) session = out.done(state(), host.receipt());
     render(focusId);
     if (applied) host.status(session.message);
   }
-  function finish() {
+  function finish(displayedHost) {
     stopAudition(false);
-    const before = state(), out = complete(before, session);
-    if (!out.close) { session = out.session; render('rhythm-complete'); return; }
-    for (const action of out.actions) host.act(action);
+    const out = complete(state(), session);
+    if (session.practice) { session = out.session; render('rhythm-complete'); return; }
+    if (!out.close || !applyActions(out.actions, displayedHost)) {
+      if (onScreen()) { refreshSession(); render('rhythm-pad-0'); }
+      return;
+    }
     const after = afterComplete(state(), { lastChapter: host.lastChapter() });
     session = closedSession(); open = false; stopLoop();
     host.afterClose(origin, after.announce, after.notice);

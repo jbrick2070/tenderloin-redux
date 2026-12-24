@@ -7,6 +7,7 @@ import * as core from '../browser-next/core.js';
 import { compassPhrase } from '../browser-next/story.js';
 import { GODOT_CONSTANTS, GODOT_TEXT, WEB_OVERRIDES, web, MAIN, MEAL_DATA } from '../browser-next/visits/text.js';
 import { gdf, gdFloat, gdCapitalize, f32 } from '../browser-next/visits/format.js';
+import * as reference from './next-route-reference.mjs';
 import * as P from '../browser-next/visits/positions.js';
 import * as before from '../browser-next/visits/before-streets.js';
 import * as meal from '../browser-next/visits/meal.js';
@@ -834,12 +835,12 @@ test('Positions: the conversion formula matches core.js and Godot anchors', () =
   close(P.SO_WHAT_LEAVENWORTH, { x: -1514.5, y: 259.9 }, 0.06, '145 Leavenworth');
   close(P.ELECTION_GOALS[0], { x: -1298.4, y: -554.7 }, 0.06); close(P.ELECTION_GOALS[1], { x: -433.4, y: -564.8 }, 0.06);
   close(P.DOG_SEARCH[0], { x: -51.2, y: -29.3 }, 0.06, 'Pippin'); close(P.DOG_GOALS[0], { x: -52.6, y: -20.4 }, 0.06, 'Pippin goal');
-  close(P.EDDY_WEST[0], { x: -2929.4, y: -524.4 }, 0.06); close(P.EDDY_WEST.at(-1), { x: -2196.6, y: -524.5 }, 0.06);
-  // core.js keeps its own copy of the bounds and the corridor: it cannot import positions.js (history.js projects at load).
-  for (const name of ['OPENING_BOUNDS', 'ROUTE_BOUNDS', 'BOUNDS', 'WALK_EXTENT', 'VIEW_BOUNDS', 'STREET_CORRIDOR', 'EDDY_XZ']) assert.deepEqual(core[name], P[name], name);
-  assert.equal(core.EDDY_WEST.length, P.EDDY_WEST.length);
-  core.EDDY_WEST.forEach((p, i) => close(p, P.EDDY_WEST[i], 1e-9, `EDDY_WEST[${i}]`));
-  assert.equal(P.WALK_EXTENT.left, Math.floor((P.LARKIN_JUNCTION.x - 50) / 10) * 10);
+  close(reference.EDDY_WEST[0], { x: -2929.4, y: -524.4 }, 0.06); close(reference.EDDY_WEST.at(-1), { x: -2196.6, y: -524.5 }, 0.06);
+  assert.deepEqual(core.EDDY_XZ, P.EDDY_XZ);
+  for (const name of ['OPENING_BOUNDS', 'ROUTE_BOUNDS', 'BOUNDS', 'WALK_EXTENT', 'VIEW_BOUNDS', 'STREET_CORRIDOR']) assert.deepEqual(core[name], reference[name], name);
+  assert.equal(core.EDDY_WEST.length, reference.EDDY_WEST.length);
+  core.EDDY_WEST.forEach((p, i) => close(p, reference.EDDY_WEST[i], 1e-9, `EDDY_WEST[${i}]`));
+  assert.equal(reference.WALK_EXTENT.left, Math.floor((P.LARKIN_JUNCTION.x - 50) / 10) * 10);
 });
 
 test('Positions: fork anchors equal the fork\'s own markers', async () => {
@@ -871,7 +872,7 @@ function sidewalkSite(raw, offsets, shifts, clash, avoid) {
   const tx = -ay, ty = ax;
   for (const sh of shifts) for (const d of offsets) {
     const p = { x: n.q.x + ax * d + tx * sh, y: n.q.y + ay * d + ty * sh };
-    if (!P.proposedWalkable(p, WAYS) || avoid.some(v => Math.hypot(v.x - p.x, v.y - p.y) < clash)) continue;
+    if (!reference.walkable(p, WAYS) || avoid.some(v => Math.hypot(v.x - p.x, v.y - p.y) < clash)) continue;
     return { ...p, street: n.name };
   }
   return null;
@@ -998,7 +999,7 @@ test('Positions: the sidewalk rule\'s numbers are the street world.js draws', ()
   assert.match(WORLD_SRC, /for \(const way of this\.ways\) this\.line\(way\.points, '#b6bba6', 76\);/);
   assert.equal(2 * P.SIDEWALK.curb, 76);
   assert.equal(2 * P.SIDEWALK.edge, 116);
-  assert.ok(P.SIDEWALK.curb < P.SIDEWALK.at && P.SIDEWALK.at < P.SIDEWALK.edge && P.SIDEWALK.edge < P.STREET_CORRIDOR);
+  assert.ok(P.SIDEWALK.curb < P.SIDEWALK.at && P.SIDEWALK.at < P.SIDEWALK.edge && P.SIDEWALK.edge < reference.STREET_CORRIDOR);
 });
 
 test('Positions: the sidewalk table is the rule recomputed from data/streets.osm.json', async () => {
@@ -1079,41 +1080,41 @@ test('Positions: the exports and their pure consumers use the sidewalk points', 
   power.powerScene(lit).relays.forEach((r, i) => { off(r, `relay lamp ${i}`); off(power.relayGoal(lit, i), `relay goal ${i}`); });
 });
 
-// positions.js proposedFindPath from the start, once per target (the uncached router both routing tests compare with).
-const proposedPaths = new Map();
-const proposedPath = (id, p) => { if (!proposedPaths.has(id)) proposedPaths.set(id, P.proposedFindPath(P.START, p, WAYS)); return proposedPaths.get(id); };
-test('Positions: every target is inside the proposed bounds and walkable, and routes from the start', () => {
+// reference.findPath from the start, once per target (the uncached router both routing tests compare with).
+const referencePaths = new Map();
+const referencePath = (id, p) => { if (!referencePaths.has(id)) referencePaths.set(id, reference.findPath(P.START, p, WAYS)); return referencePaths.get(id); };
+test('Positions: every target is inside the reference bounds and walkable, and routes from the start', () => {
   const targets = P.walkTargets();
   assert.equal(Object.keys(targets).length, 34);
   const outsideToday = [];
   for (const [id, p] of Object.entries(targets)) {
-    assert.ok(P.inside(p, P.WALK_EXTENT), `${id} inside WALK_EXTENT`);
-    assert.ok(p.x >= P.BOUNDS.left || P.eddyDistance(p) < P.STREET_CORRIDOR, `${id}: west of BOUNDS only on the Eddy corridor`);
+    assert.ok(reference.inside(p, reference.WALK_EXTENT), `${id} inside WALK_EXTENT`);
+    assert.ok(p.x >= reference.BOUNDS.left || reference.eddyDistance(p) < reference.STREET_CORRIDOR, `${id}: west of BOUNDS only on the Eddy corridor`);
     assert.ok(Math.abs(p.x) < 3000 && Math.abs(p.y) < 3000, `${id} within core.js move cap`);
-    assert.ok(P.proposedWalkable(p, WAYS), `${id} walkable under the proposed rules`);
-    assert.ok(proposedPath(id, p).length > 0, `${id} routable under the proposed rules`);
-    assert.equal(core.walkable(p, WAYS), P.proposedWalkable(p, WAYS), id);
+    assert.ok(reference.walkable(p, WAYS), `${id} walkable under the reference rules`);
+    assert.ok(referencePath(id, p).length > 0, `${id} routable under the reference rules`);
+    assert.equal(core.walkable(p, WAYS), reference.walkable(p, WAYS), id);
     if (!core.walkable(p, WAYS)) outsideToday.push(id);
   }
   assert.deepEqual(outsideToday, [], 'core.js walks to every target');
-  // core.js walkable is the positions.js rule at every point of a 7 px grid over the camera's view bounds (and 20 px
+  // core.js walkable is the reference rule at every point of a 7 px grid over the camera's view bounds (and 20 px
   // beyond), and along each bounds edge, where < and <= differ.
-  const V = P.VIEW_BOUNDS, grid = [];
+  const V = reference.VIEW_BOUNDS, grid = [];
   for (let x = V.left - 20; x <= V.right + 20; x += 7) for (let y = V.top - 20; y <= V.bottom + 20; y += 7) grid.push({ x, y });
-  for (const x of [P.WALK_EXTENT.left, P.BOUNDS.left, P.BOUNDS.right]) for (let y = V.top; y <= V.bottom; y += 5) grid.push({ x, y });
-  for (const y of [P.BOUNDS.top, P.BOUNDS.bottom]) for (let x = V.left; x <= V.right; x += 5) grid.push({ x, y });
-  const differ = grid.filter(p => core.walkable(p, WAYS) !== P.proposedWalkable(p, WAYS));
-  assert.deepEqual(differ, [], `core.js walkable agrees with proposedWalkable on ${grid.length} points`);
+  for (const x of [reference.WALK_EXTENT.left, reference.BOUNDS.left, reference.BOUNDS.right]) for (let y = V.top; y <= V.bottom; y += 5) grid.push({ x, y });
+  for (const y of [reference.BOUNDS.top, reference.BOUNDS.bottom]) for (let x = V.left; x <= V.right; x += 5) grid.push({ x, y });
+  const differ = grid.filter(p => core.walkable(p, WAYS) !== reference.walkable(p, WAYS));
+  assert.deepEqual(differ, [], `core.js walkable agrees with reference.walkable on ${grid.length} points`);
   assert.ok(grid.length > 85000);
 });
 
-test('Positions: every target routes with core.js findPath, on the same path as proposedFindPath', () => {
+test('Positions: every target routes with core.js findPath, on the same path as reference.findPath', () => {
   // core.js findPath(start, goal, ways) keeps its signature: the bounds, the Eddy corridor and the cell limit are its own.
   assert.equal(core.findPath.length, 3);
   for (const [id, p] of Object.entries(P.walkTargets())) {
     const path = core.findPath(P.START, p, WAYS);
     assert.ok(path.length > 0, `${id} routes with core.js`);
-    assert.equal(JSON.stringify(path), JSON.stringify(proposedPath(id, p)), id);
+    assert.equal(JSON.stringify(path), JSON.stringify(referencePath(id, p)), id);
   }
 });
 
@@ -1135,7 +1136,7 @@ test('Positions: story sites clear of their obstacles (lantern, election, dogs, 
   assert.ok(core.walkable(P.ELECTION_HOME, WAYS));
   for (const p of [...P.DOG_SEARCH, ...P.DOG_GOALS, ...P.RELAY_GOALS]) assert.ok(core.walkable(p, WAYS), `(${p.x}, ${p.y})`);
   for (const p of P.RELAY_GOALS) assert.ok(p.y > P.GATHERING_BAND.bottom, 'relays south of the gathering band');
-  assert.ok(!P.proposedWalkable(P.ELECTION_PINS[0], WAYS) && !P.proposedWalkable(P.ELECTION_PINS[1], WAYS), 'address pins are art, never goals');
+  assert.ok(!reference.walkable(P.ELECTION_PINS[0], WAYS) && !reference.walkable(P.ELECTION_PINS[1], WAYS), 'address pins are art, never goals');
   const centre = pts => ({ x: pts.reduce((a, p) => a + p.x, 0) / pts.length, y: pts.reduce((a, p) => a + p.y, 0) / pts.length });
-  for (const p of [P.PARK_VIEW, centre(P.PARK_RING), centre(P.LARKIN_EXTERIOR), P.LARKIN_JUNCTION, P.SO_WHAT_VIEW]) assert.ok(P.inside(p, P.VIEW_BOUNDS), 'the camera centre can reach the park, Larkin and So What');
+  for (const p of [P.PARK_VIEW, centre(P.PARK_RING), centre(P.LARKIN_EXTERIOR), P.LARKIN_JUNCTION, P.SO_WHAT_VIEW]) assert.ok(reference.inside(p, reference.VIEW_BOUNDS), 'the camera centre can reach the park, Larkin and So What');
 });

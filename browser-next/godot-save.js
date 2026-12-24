@@ -114,9 +114,8 @@ function nestingDepth(text) {
   }
   return most;
 }
-// Godot keeps optional as parsed, every number a float (hence is_whole_json_number), and writes 0 as "0.0"
-// and floats without an exponent, so its next write of the same optional can be longer than ours. This
-// bounds the extra bytes; it over-counts if a Godot build keeps whole numbers as ints.
+// Godot 4.7.2 retains optional's parsed numbers as floats. It writes whole numbers with a
+// trailing .0 and expands exponents, so budget for its next write as well as this one.
 function godotFloatGrowth(value) {
   let extra = 0;
   const stack = [value];
@@ -124,8 +123,13 @@ function godotFloatGrowth(value) {
     const v = stack.pop();
     if (v && typeof v === 'object') { for (const item of Object.values(v)) stack.push(item); continue; }
     if (typeof v !== 'number' || !Number.isFinite(v)) continue;
-    const text = JSON.stringify(v), power = Math.floor(Math.log10(Math.abs(v)));
-    const godot = v === 0 ? 3 : !text.includes('e') ? text.length : (v < 0 ? 1 : 0) + (power >= 0 ? power + 1 : 16 - power);
+    const text = JSON.stringify(v);
+    if (!text.includes('e')) {
+      if (Number.isInteger(v)) extra += 2;
+      continue;
+    }
+    const power = Number(text.split('e')[1]);
+    const godot = (v < 0 ? 1 : 0) + (power >= 0 ? power + 3 : 16 - power);
     extra += Math.max(0, godot - text.length);
   }
   return extra;

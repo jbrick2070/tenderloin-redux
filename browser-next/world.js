@@ -31,6 +31,11 @@ export function objectLabel(object, scale) {
   return null;
 }
 
+const CHIP_SIZE = 11, CHIP_FAMILY = '"Segoe UI", sans-serif';
+const CHIP_FONT = CHIP_SIZE + 'px ' + CHIP_FAMILY;
+const CHIP_TOP = -19, CHIP_HEIGHT = 23;
+const chipWidth = (ctx, text) => ctx.measureText(text).width + 20;
+
 export class World {
   constructor(canvas, ways, getState, callbacks) {
     this.canvas = canvas; this.ctx = canvas.getContext('2d'); this.ways = ways; this.getState = getState; this.callbacks = callbacks;
@@ -85,12 +90,17 @@ export class World {
     return [...NEIGHBORS, ...PLACES, ...LITTER.filter(item => !state.litter.includes(item.id)).map(item => ({ ...item, name: item.label })), ...(this.callbacks.layers?.objects?.(this) ?? [])];
   }
   hit(p) {
-    const radius = Math.max(28, 22 / this.scale), labelScale = Math.max(1, 1 / this.scale);
+    const minHalf = 22 / this.scale, radius = Math.max(28, minHalf), labelScale = Math.max(1, 1 / this.scale);
+    const halfHeight = Math.max(minHalf, CHIP_HEIGHT / 2 * labelScale);
+    this.ctx.save();
+    this.ctx.font = CHIP_FONT;
     const hits = this.objects().map(o => {
       const chip = objectLabel(o, this.scale);
-      const label = !!chip && Math.abs(p.x - chip.x) < (chip.text.length * 7 + 20) / 2 * labelScale && p.y > chip.y - 19 * labelScale && p.y < chip.y + 4 * labelScale;
-      return { object: o, label, distance: label ? Math.hypot(p.x - chip.x, p.y - (chip.y - 7.5 * labelScale)) : Math.hypot(p.x - o.x, p.y - o.y) };
+      const cy = chip && chip.y + (CHIP_TOP + CHIP_HEIGHT / 2) * labelScale;
+      const label = !!chip && Math.abs(p.y - cy) < halfHeight && Math.abs(p.x - chip.x) < Math.max(minHalf, chipWidth(this.ctx, chip.text) / 2 * labelScale);
+      return { object: o, label, distance: label ? Math.hypot(p.x - chip.x, p.y - cy) : Math.hypot(p.x - o.x, p.y - o.y) };
     }).filter(hit => hit.label || hit.distance < radius);
+    this.ctx.restore();
     return hits.sort((a, b) => Number(b.label) - Number(a.label) || a.distance - b.distance)[0]?.object;
   }
   // E/Enter and the Nearby hint: the nearest object within 40 px of the player's feet. A layer's tapOnly objects (a sprite's
@@ -153,8 +163,10 @@ export class World {
   }
   chip(text, x, y, color = '#fcf5df') {
     const c = this.ctx; c.save(); c.translate(x, y); c.scale(Math.max(1, 1 / this.scale), Math.max(1, 1 / this.scale)); x = 0; y = 0;
-    c.font = '11px "Segoe UI", sans-serif'; const w = c.measureText(text).width + 20;
-    this.rect(x - w / 2 + 1, y - 17, w, 23, '#233d3812', 4); this.rect(x - w / 2, y - 19, w, 23, color, 4); this.text(text, x, y - 3, 11, '#344e40', '"Segoe UI", sans-serif', 'center');
+    c.font = CHIP_FONT; const w = chipWidth(c, text);
+    this.rect(x - w / 2 + 1, y + CHIP_TOP + 2, w, CHIP_HEIGHT, '#233d3812', 4);
+    this.rect(x - w / 2, y + CHIP_TOP, w, CHIP_HEIGHT, color, 4);
+    this.text(text, x, y - 3, CHIP_SIZE, '#344e40', CHIP_FAMILY, 'center');
     c.restore();
   }
   draw(time, reducedMotion) {

@@ -201,6 +201,15 @@ static func verify(suite: SceneTree, game: Node, formal := false) -> void:
 	for i in range(game.meshes.size()):
 		same_materials = same_materials and game.meshes[i].material_override == materials[i]
 	suite.require(same_materials, "ten toggles leave every building material as it was")
+	# A lighting change under the sky must survive leaving it, in both directions.
+	for _change in range(2):
+		var old_color: Color = game.world_env.background_color
+		sv.toggle()
+		suite.require(sv.active() and game.world_env.background_mode == Environment.BG_SKY, "street view shows its sky")
+		game._unhandled_input(key(KEY_L, true, true))
+		var new_color: Color = game.world_env.background_color
+		sv.toggle()
+		suite.require(new_color != old_color and game.world_env.background_mode == Environment.BG_COLOR and game.world_env.background_color == new_color, "the map retains the lighting chosen with Shift+L at eye level")
 	# A rotated, zoomed walking map keeps its own pose through a street visit.
 	game.camera_yaw = 0.7
 	game.camera_pitch_scale = 1.2

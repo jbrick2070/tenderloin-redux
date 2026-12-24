@@ -111,11 +111,11 @@ export function applyAction(state, action) {
     case 'history': next.history = true; break;
     // Godot open_block_gathering: the Long Table when no layout was chosen.
     case 'open': if (!ready(next)) return state; next.opened = true; next.layout ||= 'table'; break;
-    // Godot take_keepsake_photo freezes its keepsake layout; the caller passes the saved one when it has it.
+    // Freeze the gathering on screen. A dormant photo may still have the pre-opening default.
     case 'photo': {
       if (!next.opened || next.epilogue.packing || next.epilogue.photo.status === 'taken' || !progress(next).mural) return state;
       if (!Array.isArray(action.participants) || !action.participants.length || action.participants.some(id => !PHOTO_GUESTS.includes(id))) return state;
-      next.epilogue.photo = { status: 'taken', participants: PHOTO_GUESTS.filter(id => action.participants.includes(id)), layout: LAYOUTS.includes(action.layout) ? action.layout : next.layout, palette: next.palette, mural: structuredClone(next.mural) };
+      next.epilogue.photo = { status: 'taken', participants: PHOTO_GUESTS.filter(id => action.participants.includes(id)), layout: LAYOUTS.includes(next.layout) ? next.layout : 'table', palette: next.palette, mural: structuredClone(next.mural) };
       break;
     }
     case 'skip-photo':

@@ -65,8 +65,8 @@ jobs:
           cp -r artifacts/godot-web/* _site/godot/
           cp -r public/* _site/browser/
           cp -r browser-next/* _site/browser-next/
-          cp -r tools/field-guide/* _site/field-guide/
-          cp godot/data/buildings.json _site/field-guide/buildings.json
+          cp tools/field-guide/index.html _site/field-guide/
+          node scripts/field-guide-data.mjs > _site/field-guide/buildings.json
           cp -r demo/* _site/demo/
           touch _site/.nojekyll
 

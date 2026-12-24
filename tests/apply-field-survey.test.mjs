@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile, writeFile, mkdtemp, rm } from 'node:fs/promises';
+import { readFile, writeFile, mkdtemp, rm, utimes } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { loadFieldGuideData } from '../scripts/field-guide-data.mjs';
 import {
   SURVEY_SCHEMA,
   BUILDING_TAGS,
@@ -15,13 +16,14 @@ import {
   validateSurvey,
   footprintDistance,
   deriveOverrides,
+  findLatestSurvey,
   renderGdBlock,
   applyBlock,
   sourceLabel
 } from '../scripts/apply-field-survey.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const cityData = JSON.parse(await readFile(path.join(root, 'godot/data/buildings.json'), 'utf8'));
+const cityData = await loadFieldGuideData();
 const mainGd = await readFile(path.join(root, 'godot/main.gd'), 'utf8');
 const fieldGuide = await readFile(path.join(root, 'tools/field-guide/index.html'), 'utf8');
 const realId = String(cityData.buildings[0].id);
@@ -67,7 +69,56 @@ test('normalizeHex and validateSurvey accept only well-formed input', () => {
   assert.throws(() => deriveOverrides({ schema: 'nope' }, cityData), /Invalid field survey/);
 });
 
-test('deriveOverrides maps stop and building tags to real sf16_bldgid footprints without photos or notes', () => {
+test('Pages and the importer use the same current buildings, with no automatic reassignment of retired IDs', async () => {
+  const workflow = await readFile(path.join(root, '.github/workflows/deploy-pages.yml'), 'utf8');
+  assert.match(workflow, /cp tools\/field-guide\/index\.html _site\/field-guide\//);
+  assert.doesNotMatch(workflow, /tools\/field-guide\/\*/);
+  assert.ok(workflow.includes('node scripts/field-guide-data.mjs > _site/field-guide/buildings.json'));
+  const build = spawnSync(process.execPath, [path.join(root, 'scripts/field-guide-data.mjs')], { encoding: 'utf8' });
+  assert.equal(build.status, 0, build.stderr);
+  assert.deepEqual(JSON.parse(build.stdout), cityData);
+  const lidar = JSON.parse(await readFile(path.join(root, 'godot/data/lidar_2023.json'), 'utf8'));
+  const retired = lidar.superseded.map(b => b.id);
+  const current = lidar.additions.map(b => b.id);
+  const records = ids => Object.fromEntries(ids.map(id => [id, { tags: ['Red Brick'] }]));
+  const old = deriveOverrides({ schema: SURVEY_SCHEMA, buildings: records(retired) }, cityData);
+  assert.deepEqual(old.report.retiredIds, retired);
+  assert.deepEqual(old.overrides, {}, 'even the three old records at Serif stay separate');
+  const latest = deriveOverrides({ schema: SURVEY_SCHEMA, buildings: records(current) }, cityData);
+  assert.deepEqual(Object.keys(latest.overrides), current.sort());
+  assert.match(renderGdBlock(latest.overrides), /"osm:way\/1258857968": /);
+});
+
+test('a point inside a courtyard has a positive distance to the closest wall', () => {
+  const building = { id: 'court', polygons: [{ rings: [
+    [[0, 0], [30, 0], [30, 30], [0, 30]],
+    [[5, 5], [5, 25], [25, 25], [25, 5]]
+  ] }] };
+  assert.equal(footprintDistance(1, 15, building), 0);
+  assert.equal(footprintDistance(5, 15, building), 0);
+  assert.equal(footprintDistance(15, 15, building), 10);
+  assert.equal(footprintDistance(-1, 0, building), 1);
+  const stop = { id: 'court-stop', x: 15, z: 15, survey: { tags: ['Buff/Tan Brick'] } };
+  const survey = { schema: SURVEY_SCHEMA, stops: [stop] };
+  assert.deepEqual(deriveOverrides(survey, { buildings: [building] }, { radius: 9 }).overrides, {});
+});
+
+test('verified address stops match only the named facade and never fall back to the old location', () => {
+  for (const [id, target, x, z, oldX, oldZ] of [
+    ['stop-09-145-leavenworth', 'osm:way/1258857968', -284.5, 95.8, -298, 5],
+    ['stop-10-361-turk', 'osm:way/1059931715', -376.2, 62.4, -332, 56]
+  ]) {
+    const survey = { schema: SURVEY_SCHEMA, stops: [{ id, x, z, survey: { tags: ['Red Brick'] } }] };
+    assert.deepEqual(Object.keys(deriveOverrides(survey, cityData).overrides), [target]);
+    assert.deepEqual(deriveOverrides(survey, cityData, { radius: 1 }).overrides, {});
+    Object.assign(survey.stops[0], { x: oldX, z: oldZ });
+    const old = deriveOverrides(survey, cityData);
+    assert.deepEqual(old.report.stopMatches[id], []);
+    assert.deepEqual(old.overrides, {});
+  }
+});
+
+test('deriveOverrides maps stop and building tags to current footprints without photos or notes', () => {
   const { overrides, report } = deriveOverrides(fixtureSurvey(), cityData);
   const known = new Set([...cityData.buildings, ...cityData.wider_buildings].map(b => String(b.id)));
   for (const id of Object.keys(overrides)) assert.ok(known.has(id), `${id} must be a measured footprint`);
@@ -96,6 +147,38 @@ test('deriveOverrides maps stop and building tags to real sf16_bldgid footprints
   assert.ok(!serialized.includes('data:image') && !serialized.includes('private'), 'photos and notes never reach the overrides');
   assert.ok(!overrides[String(cityData.wider_buildings[0].id)], 'a photo-only building record adds no override');
   assert.deepEqual(own.tags, BUILDING_TAGS.filter(t => own.tags.includes(t)), 'tags are emitted in canonical order');
+});
+
+test('building tags override only the matching stop tag families', () => {
+  const [x, z] = cityData.buildings[0].polygons[0].rings[0][0];
+  const stop = { id: 'nearby', x, z, survey: { tags: ['Sage/Teal Paint', 'Flat Metal Marquee', 'Rounded Bay Windows', 'Iron Fire Escape'] } };
+  const building = { tags: ['Red Brick', 'Sloped Fabric Awning', 'Angled Bay Windows', 'Skylights'], facade: '#123456' };
+  const survey = { schema: SURVEY_SCHEMA, stops: [stop], buildings: { [realId]: building } };
+  const { overrides } = deriveOverrides(survey, cityData);
+  assert.deepEqual(overrides[realId], {
+    tags: ['Red Brick', 'Angled Bay Windows', 'Sloped Fabric Awning', 'Iron Fire Escape', 'Skylights'],
+    base: '#123456', source: 'building+stop'
+  });
+  building.tags = ['Angled Bay Windows'];
+  assert.deepEqual(deriveOverrides(survey, cityData).overrides[realId].tags,
+    ['Sage/Teal Paint', 'Angled Bay Windows', 'Flat Metal Marquee', 'Iron Fire Escape']);
+});
+
+test('auto-selection prefers the newest modification even for same-day downloads', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'tl-field-latest-'));
+  try {
+    const original = path.join(dir, 'tenderloin-field-survey-2026-10-19.json');
+    const copy = path.join(dir, 'tenderloin-field-survey-2026-10-19 (1).json');
+    await writeFile(original, '{}');
+    await writeFile(copy, '{}');
+    await utimes(original, 1000, 1000);
+    await utimes(copy, 2000, 2000);
+    assert.equal(await findLatestSurvey(dir), copy);
+    await utimes(original, 2000, 2000);
+    assert.equal(await findLatestSurvey(dir), original, 'same mtime uses descending filename');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });
 
 test('renderGdBlock/applyBlock rewrite only the generated block, idempotently, and main.gd ships it empty', () => {
@@ -139,6 +222,13 @@ test('CLI dry-runs by default and --apply writes only the target file', async ()
     const report = JSON.parse(await readFile(outJson, 'utf8'));
     assert.equal(report.schema, 'tenderloin-redux.field-survey-overrides.v1');
     assert.ok(report.overrides[realId]);
+    const retiredId = cityData.retiredIds[0];
+    await writeFile(surveyPath, JSON.stringify({ schema: SURVEY_SCHEMA, buildings: { [retiredId]: { facade: '#123456' } } }));
+    const stale = spawnSync(process.execPath, [script, surveyPath, '--main', targetGd, '--apply'], { encoding: 'utf8' });
+    assert.notEqual(stale.status, 0);
+    assert.ok(stale.stdout.includes(`Skipped retired building ids: ${retiredId}`));
+    assert.match(stale.stderr, /--clear/);
+    assert.equal(await readFile(targetGd, 'utf8'), written, 'no matches must not clear a prior import');
     const cleared = spawnSync(process.execPath, [script, '--clear', '--main', targetGd], { encoding: 'utf8' });
     assert.equal(cleared.status, 0, cleared.stderr);
     assert.equal(await readFile(targetGd, 'utf8'), mainGd, '--clear restores the empty block');

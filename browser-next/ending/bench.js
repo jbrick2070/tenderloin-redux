@@ -2,12 +2,11 @@
 import { G, C, gdf, gdfRaw, web } from './text.js';
 import { compose, midSentence, ENDING_COMPOSE as K } from './compose.js';
 import { L } from '../i18n.js';
-import { filmDone, filmShotTitle } from './rules.js';
+import { filmShotTitle } from './rules.js';
 import { GODOT_ART, filmFrameSVG } from './art.js';
 
 const T = G['helper_bench.gd'], FORMS = C['helper_bench.gd'].FORMS, M = C['main.gd'];
 export const freshBench = () => ({ selected: 0, fitted: [false, false], complete: false });
-export const benchAvailable = filmDone;
 const clone = b => structuredClone(b);
 
 // choose_form, fit_support and finish. Each returns { bench, focus } or the same bench when Godot ignores the press.

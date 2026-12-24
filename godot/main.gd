@@ -1221,6 +1221,11 @@ func ring_signed_area(ring: Array) -> float:
 		area += float(p0[0]) * float(p1[1]) - float(p1[0]) * float(p0[1])
 	return area * 0.5
 
+## In XZ, UP cross the edge tangent points out of a positive-area ring.
+## Courtyard details face into the hole. The vertex mean can lie outside a concave ring.
+func wall_outward_sign(ring: Array, is_hole: bool) -> float:
+	return 1.0 if (ring_signed_area(ring) > 0.0) != is_hole else -1.0
+
 func polygon_edge_clearance(pt: Vector2, polygon: Dictionary) -> float:
 	var best := INF
 	for ring in polygon.rings:
@@ -1568,6 +1573,7 @@ func add_lidar_roof_masses(surface: SurfaceTool, b_id: String, masses: Array, h:
 		center /= float(rings[0].size())
 		for r_idx in range(rings.size()):
 			var ring: Array = rings[r_idx]
+			var outward_sign := wall_outward_sign(ring, r_idx > 0)
 			var n := ring.size()
 			for i in range(n):
 				var a2 := Vector2(ring[i][0], ring[i][1])
@@ -1583,13 +1589,7 @@ func add_lidar_roof_masses(surface: SurfaceTool, b_id: String, masses: Array, h:
 				if top - h < 2.6 or seg < 2.4:
 					continue
 				var t3 := (b - a) / seg
-				var out2 := Vector2(t3.z, -t3.x)
-				var mid := (a2 + b2) * 0.5
-				if r_idx == 0 and (mid + out2 - center).length_squared() < (mid - out2 - center).length_squared():
-					out2 = -out2
-				elif r_idx > 0 and (mid + out2 - center).length_squared() > (mid - out2 - center).length_squared():
-					out2 = -out2
-				var off := Vector3(out2.x, 0.0, out2.y) * 0.03
+				var off := Vector3.UP.cross(t3) * (outward_sign * 0.03)
 				var storeys := int(floor((top - h - 0.4) / LIDAR_STOREY_M))
 				for f_i in range(storeys):
 					var y0 := h + 0.85 + float(f_i) * LIDAR_STOREY_M
@@ -1880,14 +1880,12 @@ func make_building_mesh_and_rect(building: Dictionary, mat: Material, base_col: 
 	last_built_palette = {"id": String(building.get("id", "")), "base": base_col, "spandrel": spandrel_col, "plinth": plinth_col, "cornice": cornice_col, "surveyed": not survey.is_empty()}
 	built_palettes[String(building.get("id", ""))] = last_built_palette
 	var fire_escape_col := Color("2e3336") if (b_hash % 2 == 0) else Color("dcdad0")
+	var building_id := String(building.get("id", ""))
+	var emit_storefront_lights := not is_superseded_building(building_id)
 	for polygon in building.polygons:
 		for r_idx in range(polygon.rings.size()):
 			var ring: Array = polygon.rings[r_idx]
-			var ring_center := Vector3.ZERO
-			for rp in ring:
-				ring_center += point(rp, 0.0)
-			if not ring.is_empty():
-				ring_center /= float(ring.size())
+			var outward_sign := wall_outward_sign(ring, r_idx > 0)
 			for i in range(ring.size()):
 				var p0: Array = ring[i]
 				var v2 := Vector2(p0[0], p0[1])
@@ -1903,10 +1901,7 @@ func make_building_mesh_and_rect(building: Dictionary, mat: Material, base_col: 
 				wall_faces.append_array([a, b, bu, a, bu, au])
 				var seg_len := a.distance_to(b)
 				var seg_dir := (b - a).normalized() if seg_len > 1e-4 else Vector3.RIGHT
-				var out_n := seg_dir.cross(Vector3.UP).normalized()
-				var edge_mid := (a + b) * 0.5
-				if (edge_mid + out_n * 0.5 - ring_center).length_squared() < (edge_mid - out_n * 0.5 - ring_center).length_squared():
-					out_n = -out_n
+				var out_n := Vector3.UP.cross(seg_dir) * outward_sign
 				var plinth_h := minf(3.6, h * 0.30)
 				var cornice_y := maxf(plinth_h, h - minf(0.95, h * 0.12))
 				if r_idx > 0 or h < 5.0 or seg_len < 2.8:
@@ -1920,7 +1915,9 @@ func make_building_mesh_and_rect(building: Dictionary, mat: Material, base_col: 
 					if seg_len >= 4.2 and plinth_h >= 2.6:
 						var s_a := a.lerp(b, 0.16)
 						var s_b := a.lerp(b, 0.84)
-						storefront_light_spots.append({"mid": Vector2(edge_mid.x, edge_mid.z), "normal": Vector2(out_n.x, out_n.z), "half_len": seg_len * 0.34, "glow": storefront_glow, "id": String(building.get("id", ""))})
+						if emit_storefront_lights:
+							var edge_mid := (a + b) * 0.5
+							storefront_light_spots.append({"mid": Vector2(edge_mid.x, edge_mid.z), "normal": Vector2(out_n.x, out_n.z), "half_len": seg_len * 0.34, "glow": storefront_glow, "id": building_id})
 						var sill_y := 0.65
 						var head_y := plinth_h - 0.42
 						colored_quad(surface, a, s_a, s_a + Vector3.UP * plinth_h, a + Vector3.UP * plinth_h, plinth_col)
@@ -9933,13 +9930,12 @@ func take_keepsake_photo(participants: Array = PHOTO_GUESTS) -> bool:
 	for m_id in MURAL_MOTIFS:
 		var cell: Dictionary = mural_placements[m_id]
 		frozen_mural[m_id] = {"col": int(cell.get("col", 0)), "row": int(cell.get("row", 0))}
-	var cur_layout := String(keepsake_photo.get("layout", "table"))
 	keepsake_photo = {
 		"status": "taken",
 		"participants": canonical,
 		"mural": frozen_mural,
 		"palette": mural_palette,
-		"layout": cur_layout if cur_layout in ["table", "floor"] else "table"
+		"layout": gathering_layout if gathering_layout in GATHERING_LAYOUTS else "table"
 	}
 	browser_import_message = ""
 	update_block_3d()
@@ -11179,37 +11175,79 @@ func resolve_settings_path() -> String:
 		return GODOT_TEST_SETTINGS_PATH
 	return GODOT_SETTINGS_PATH
 
-func write_save_json(key: String, path: String, raw: String) -> bool:
+func write_save_json(key: String, path: String, raw: String, only_if_missing := false) -> bool:
 	if OS.has_feature("web"):
-		var result: Variant = JavaScriptBridge.eval("try { window.localStorage.setItem(%s, %s); true; } catch (_e) { false; }" % [JSON.stringify(key), JSON.stringify(raw)], true)
+		var result: Variant = JavaScriptBridge.eval("""
+			(() => {
+				try {
+					const key = %s, value = %s;
+					if (%s && window.localStorage.getItem(key) !== null) return false;
+					window.localStorage.setItem(key, value);
+					return window.localStorage.getItem(key) === value;
+				} catch (_) { return false; }
+			})()
+		""" % [JSON.stringify(key), JSON.stringify(raw), JSON.stringify(only_if_missing)], true)
 		return result != null and bool(result)
-	if path.is_empty(): return false
+	if path.is_empty() or (only_if_missing and FileAccess.file_exists(path)): return false
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	if file == null: return false
 	var wrote := file.store_string(raw)
 	file.close()
 	return wrote
 
-## The shared save as stored now, "" when absent; a suffix names a set-aside copy (keep_unread_save).
-func read_save_json(suffix: String = "") -> String:
+## Null means storage denied the read. Only a missing backup slot is free, even an
+## empty string is an existing record. The primary key retains its fresh-game default.
+func read_save_json(suffix: String = "") -> Variant:
 	if OS.has_feature("web"):
-		var value: Variant = JavaScriptBridge.eval("try { window.localStorage.getItem(%s) || ''; } catch (_e) { ''; }" % JSON.stringify(GODOT_WEB_STORAGE_KEY + suffix), true)
-		return String(value) if value is String else ""
-	return FileAccess.get_file_as_string(save_path + suffix) if FileAccess.file_exists(save_path + suffix) else ""
+		# Return strings across the bridge. Prefix present values so a stored "" is distinct from a missing key.
+		var result: Variant = JavaScriptBridge.eval("""
+			(() => {
+				try {
+					const raw = window.localStorage.getItem(%s);
+					return raw === null ? '' : '=' + raw;
+				} catch (_) { return null; }
+			})()
+		""" % JSON.stringify(GODOT_WEB_STORAGE_KEY + suffix), true)
+		if not (result is String): return null
+		if not result.is_empty(): return result.substr(1)
+		if suffix.is_empty(): return ""
+		return false
+	if FileAccess.file_exists(save_path + suffix): return FileAccess.get_file_as_string(save_path + suffix)
+	if suffix.is_empty(): return ""
+	return false
+
+## Compare immediately before mutating the shared key, including when another tab cleared it.
+## Read back in the same bridge call. This detects conflicts without claiming an atomic lock.
+func change_web_save(value: Variant) -> bool:
+	var status: Variant = JavaScriptBridge.eval("""
+		(() => {
+			try {
+				const key = %s, expected = %s, value = %s;
+				if ((window.localStorage.getItem(key) || '') !== expected) return 'changed';
+				if (value === null) window.localStorage.removeItem(key);
+				else window.localStorage.setItem(key, value);
+				return window.localStorage.getItem(key) === value ? 'ok' : 'changed';
+			} catch (_) { return 'unavailable'; }
+		})()
+	""" % [JSON.stringify(GODOT_WEB_STORAGE_KEY), JSON.stringify(stored_save_raw), JSON.stringify(value)], true)
+	if status == "ok": return true
+	save_notice = SAVE_ELSEWHERE if status == "changed" else "storage unavailable"
+	return false
 
 ## Copies an unreadable stored save aside before the first write over it: to ".unread", then ".unread2" and on, so an
 ## earlier copy is never replaced and there is always a next place. False only when the copy cannot be stored.
 func keep_unread_save() -> bool:
 	var suffix := ".unread"
-	var kept := read_save_json(suffix)
+	var kept: Variant = read_save_json(suffix)
 	var count := 1
-	while not kept.is_empty() and kept != unread_save_raw:
+	while kept is String and kept != unread_save_raw:
 		count += 1
 		suffix = ".unread%d" % count
 		kept = read_save_json(suffix)
-	if kept.is_empty() and write_save_json(GODOT_WEB_STORAGE_KEY + suffix, save_path + suffix, unread_save_raw):
+	if kept == null: return false
+	if kept is bool and write_save_json(GODOT_WEB_STORAGE_KEY + suffix, save_path + suffix, unread_save_raw, true):
 		kept = read_save_json(suffix)
-	if kept != unread_save_raw: return false
+	if not (kept is String) or kept != unread_save_raw: return false
 	unread_save_raw = ""
 	return true
 
@@ -13117,12 +13155,15 @@ func save_godot_state() -> bool:
 	var raw_json := JSON.stringify(next)
 	save_notice = "save full"
 	var wrote := false
-	var stored := read_save_json()
-	if stored != stored_save_raw and not stored.strip_edges().is_empty():
+	var stored: Variant = read_save_json()
+	if stored == null:
+		save_notice = "storage unavailable"
+	elif stored != stored_save_raw and (OS.has_feature("web") or not stored.is_empty()):
 		save_notice = SAVE_ELSEWHERE # Never write an older tab's progress over a newer save.
 	elif raw_json.to_utf8_buffer().size() <= SAVE_BUDGET_MAX_BYTES:
 		save_notice = "storage unavailable"
-		wrote = (unread_save_raw.is_empty() or keep_unread_save()) and write_save_json(GODOT_WEB_STORAGE_KEY, save_path, raw_json)
+		if unread_save_raw.is_empty() or keep_unread_save():
+			wrote = change_web_save(raw_json) if OS.has_feature("web") else write_save_json(GODOT_WEB_STORAGE_KEY, save_path, raw_json)
 		if wrote:
 			stored_save_raw = raw_json
 			save_seq += 1
@@ -14392,11 +14433,12 @@ func import_browser_save_from_web_storage() -> bool:
 	return import_browser_save_json(raw_str)
 
 func load_godot_state() -> bool:
-	var raw := read_save_json()
-	stored_save_raw = raw
+	var raw: Variant = read_save_json()
+	stored_save_raw = raw if raw != null else ""
 	unread_save_raw = ""
-	if raw.strip_edges().is_empty():
+	if raw == null or raw.is_empty():
 		reset_mural_state_to_defaults("fresh")
+		if raw == null: save_notice = "storage unavailable"
 		return false
 	if apply_save_envelope(raw):
 		return true
@@ -14404,13 +14446,17 @@ func load_godot_state() -> bool:
 	return false
 
 func clear_godot_save() -> void:
+	if OS.has_feature("web"):
+		if not change_web_save(null):
+			update_objective_ui()
+			return
+	elif FileAccess.file_exists(save_path) and DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path)) != OK:
+		save_notice = "storage unavailable"
+		update_objective_ui()
+		return
 	save_seq = 0
 	stored_save_raw = ""
 	unread_save_raw = ""
-	if FileAccess.file_exists(save_path):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
-	if OS.has_feature("web"):
-		JavaScriptBridge.eval("try { window.localStorage.removeItem('%s'); } catch (_e) {}" % GODOT_WEB_STORAGE_KEY, true)
 	reset_mural_state_to_defaults("fresh")
 
 func advance_walk(delta: float) -> bool:

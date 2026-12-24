@@ -2,11 +2,11 @@ import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { loadFieldGuideData } from './field-guide-data.mjs';
 
 const root = fileURLToPath(new URL('../artifacts/godot-web/', import.meta.url));
 const browserRoot = fileURLToPath(new URL('../public/', import.meta.url));
 const fieldGuideRoot = fileURLToPath(new URL('../tools/field-guide/', import.meta.url));
-const godotBuildingsPath = fileURLToPath(new URL('../godot/data/buildings.json', import.meta.url));
 const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.xml': 'application/xml; charset=utf-8', '.ico': 'image/x-icon', '.wasm': 'application/wasm', '.pck': 'application/octet-stream', '.png': 'image/png', '.svg': 'image/svg+xml' };
 const server = http.createServer(async (req, res) => {
   try {
@@ -17,18 +17,18 @@ const server = http.createServer(async (req, res) => {
       res.end();
       return;
     }
-    if (name === '/field-guide/buildings.json') {
-      const bytes = await readFile(godotBuildingsPath);
-      res.writeHead(200, { 'Content-Type': mime['.json'], 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+    if (name.startsWith('/field-guide/')) {
+      // Downloaded survey packs alongside the guide can contain personal photos.
+      const geometry = name === '/field-guide/buildings.json';
+      if (!geometry && name !== '/field-guide/' && name !== '/field-guide/index.html') throw Error('Unknown guide file');
+      const bytes = geometry ? JSON.stringify(await loadFieldGuideData()) : await readFile(path.join(fieldGuideRoot, 'index.html'));
+      res.writeHead(200, { 'Content-Type': mime[geometry ? '.json' : '.html'], 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
       res.end(bytes);
       return;
     }
-    const isFieldGuide = name === '/field-guide' || name.startsWith('/field-guide/');
     const isBrowser = name === '/browser' || name.startsWith('/browser/');
-    const baseDir = isFieldGuide ? fieldGuideRoot : isBrowser ? browserRoot : root;
-    const subPath = isFieldGuide
-      ? (name === '/field-guide' || name === '/field-guide/' ? '/index.html' : name.slice('/field-guide'.length))
-      : isBrowser
+    const baseDir = isBrowser ? browserRoot : root;
+    const subPath = isBrowser
       ? (name === '/browser' || name === '/browser/' ? '/index.html' : name.slice('/browser'.length))
       : (name === '/' ? '/index.html' : name);
     const filename = path.resolve(baseDir, '.' + subPath);

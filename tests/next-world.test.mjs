@@ -5,8 +5,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as core from '../browser-next/core.js';
 import { Camera } from '../browser-next/camera.js';
+import { World, NEIGHBORS, PLACES, objectLabel } from '../browser-next/world.js';
 import * as rewards from '../browser-next/rewards.js';
 import { SURPRISE_IDS } from '../browser-next/godot-save.js';
+import * as reference from './next-route-reference.mjs';
 import * as P from '../browser-next/visits/positions.js';
 import { gdFunc } from './gd-literal.mjs';
 
@@ -17,6 +19,41 @@ const text = value => JSON.stringify(value);
 // Godot metres (x east, z south) as a latitude and longitude around core.js ORIGIN, so core.project() maps them.
 const godotLatLon = ([x, z]) => ({ lat: core.ORIGIN.lat - z / 111320, lon: core.ORIGIN.lon + x / (111320 * Math.cos(core.ORIGIN.lat * Math.PI / 180)) });
 const closeTo = (p, q, eps, label) => assert.ok(Math.abs(p.x - q.x) <= eps && Math.abs(p.y - q.y) <= eps, `${label}: (${p.x}, ${p.y}) vs (${q.x}, ${q.y})`);
+
+test('map labels use the painted font and measured width, with a 44 CSS pixel minimum target', () => {
+  const hawk = PLACES.find(o => o.id === 'blackhawk'), bea = NEIGHBORS.find(o => o.id === 'bea');
+  for (const [object, scale, width] of [[hawk, .21, 52.5], [hawk, .22, 183.25], [bea, 1, 16], [bea, 2, 16]]) {
+    const chip = objectLabel(object, scale), fonts = [];
+    let box;
+    const ctx = {
+      font: '14px serif', save() { fonts.push(this.font); }, restore() { this.font = fonts.pop(); },
+      translate() {}, scale() {},
+      measureText(text) {
+        assert.equal(text, chip.text);
+        assert.equal(this.font, '11px "Segoe UI", sans-serif');
+        return { width };
+      },
+      fillText(text) { assert.equal(text, chip.text); assert.equal(this.font, '11px "Segoe UI", sans-serif'); },
+    };
+    const world = Object.assign(Object.create(World.prototype), {
+      ctx, camera: { scale }, objects: () => [object], rect(x, y, w, h) { box = { x, y, w, h }; },
+    });
+    world.chip(chip.text, chip.x, chip.y);
+    assert.equal(box.w, width + 20);
+    const k = Math.max(1, scale), dx = Math.max(22, box.w * k / 2), dy = Math.max(22, box.h * k / 2);
+    const hit = (x, y) => world.hit({ x: chip.x + x / scale, y: chip.y + ((box.y + box.h / 2) * k + y) / scale });
+    for (const side of [-1, 1]) {
+      assert.equal(hit(side * (dx - .1), 0), object);
+      assert.equal(hit(side * (dx + .1), 0), undefined);
+      assert.equal(hit(0, side * (dy - .1)), object);
+      assert.equal(hit(0, side * (dy + .1)), undefined);
+    }
+    const radius = Math.max(28, 22 / scale);
+    assert.equal(world.hit({ x: object.x + radius - .1, y: object.y }), object);
+    assert.equal(world.hit({ x: object.x + radius + .1, y: object.y }), undefined);
+    assert.equal(ctx.font, '14px serif');
+  }
+});
 
 // ---------------------------------------------------------------- bounds and the Eddy corridor
 test('core.js bounds: the opening window, the route overview, the walkable window, the Larkin extent and the view clamp', () => {
@@ -76,8 +113,8 @@ test('findPath: every walkTargets() entry routes, and the per-ways cell cache gi
   assert.equal(core.findPath.length, 3, 'the signature is unchanged');
   const targets = Object.entries(P.walkTargets());
   assert.equal(targets.length, 34);
-  // The router before the cache: positions.js proposedFindPath is the same search with cells of its own on every call.
-  const uncached = targets.map(([, p]) => P.proposedFindPath(P.START, p, WAYS, core.walkable));
+  // The router before the cache: reference.findPath is the same search with cells of its own on every call.
+  const uncached = targets.map(([, p]) => reference.findPath(P.START, p, WAYS, core.walkable));
   const ways = [...WAYS]; // a new array is a new cache key, so the first pass starts cold
   const cold = targets.map(([, p]) => core.findPath(P.START, p, ways)), warm = targets.map(([, p]) => core.findPath(P.START, p, ways));
   targets.forEach(([id], i) => {
@@ -86,7 +123,7 @@ test('findPath: every walkTargets() entry routes, and the per-ways cell cache gi
     assert.equal(text(warm[i]), text(uncached[i]), `${id}: warm cache`);
   });
   // Cells cached by routes from the start serve a route from elsewhere unchanged.
-  assert.equal(text(core.findPath(P.LARKIN_JUNCTION, P.START, ways)), text(P.proposedFindPath(P.LARKIN_JUNCTION, P.START, WAYS, core.walkable)));
+  assert.equal(text(core.findPath(P.LARKIN_JUNCTION, P.START, ways)), text(reference.findPath(P.LARKIN_JUNCTION, P.START, WAYS, core.walkable)));
   assert.deepEqual(core.findPath(P.START, { x: -350, y: -250 }, ways), [], 'an unwalkable goal');
 });
 

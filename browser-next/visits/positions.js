@@ -2,10 +2,7 @@
 // narrower street puts a site in the 2D roadway, its export stands it on the 2D sidewalk instead
 // (SIDEWALK_SITES, a declared adaptation) and RAW_* keeps the converted Godot point.
 // Godot: X east, Z south, metres. 2D: the fork's map pixels (core.js project, 5 px per metre,
-// Turk rotated to the screen). Pure; no DOM, no fetch. core.js is not changed: the proposed
-// bounds, the Eddy corridor and a router that uses them are data and functions here, for the
-// next agent to move into core.js (tests/next-visits.test.mjs checks them against core.js).
-import { streetDistance, distanceToSegment } from '../core.js';
+// Turk rotated to the screen). The runtime router and walk bounds live in core.js.
 import { BLACK_HAWK } from '../history.js';
 import { MAIN } from './text.js';
 
@@ -27,14 +24,6 @@ const xyz = ([x, , z]) => godotToMap(x, z);
 export const metresToMap = (dx, dz) => godotToMap(dx, dz);
 const add = (p, d) => ({ x: p.x + d.x, y: p.y + d.y });
 
-// --- Bounds (proposed; core.js still has OPENING_BOUNDS/BOUNDS of today) ---
-export const OPENING_BOUNDS = { left: -300, right: 850, top: -460, bottom: 220 }; // core.js OPENING_BOUNDS
-export const ROUTE_BOUNDS = { ...OPENING_BOUNDS, left: -2400 };                   // core.js BOUNDS today
-export const BOUNDS = { left: -2400, right: 850, top: -600, bottom: 280 };         // Eddy north, 145 Leavenworth south
-export const WALK_EXTENT = { ...BOUNDS, left: -2980 };                             // Larkin junction - 10 m (power_place.gd:52)
-export const VIEW_BOUNDS = { left: -2980, right: 850, top: -800, bottom: 280 };    // camera centre clamp (park ring, Larkin)
-export const STREET_CORRIDOR = 60;                                                  // core.js walkable: streetDistance < 60
-
 // --- Larkin 2017 (godot/data/power_place.json, copied; the test compares with the file) ---
 export const LARKIN_JUNCTION_XZ = [-593.4053562742787, -10.084478799913654];
 export const LARKIN_ADDRESS_XZ = [-583.700910879757, -42.10925074712236];
@@ -42,47 +31,8 @@ export const TAYLOR_EDDY_XZ = [-16.531448344396075, -103.6611839996192];
 export const EDDY_XZ = [[-595.0969483830913, -10.553135999932692], [-585.4895286962443, -11.98916399931278], [-566.1515172750908, -15.206311999732804], [-494.83490190474566, -26.67227199925918], [-458.0328537816451, -32.60562799978203], [-450.3961868504012, -33.84127999998441]];
 export const LARKIN_RING_XZ = [[-514.9647336302822, -63.83088799925247], [-513.0907589110758, -51.74153599955986], [-510.53053992923765, -35.277307999364496], [-587.2403313679912, -23.3549359992503], [-593.636479823035, -64.53220399953835], [-510.92645008017894, -77.37853199937632], [-508.96449532743, -64.76597599989731]];
 export const LARKIN_JUNCTION = xz(LARKIN_JUNCTION_XZ);      // ≈ (-2921.4, -520.7)
-export const LARKIN_ADDRESS = xz(LARKIN_ADDRESS_XZ);        // art only, never a goal
-export const TAYLOR_EDDY = xz(TAYLOR_EDDY_XZ);              // Godot's via junction; the 2D router needs none
-export const EDDY_WEST = EDDY_XZ.map(xz);                   // ≈ (-2929.4,-524.4) … (-2196.6,-524.5)
 export const LARKIN_EXTERIOR = LARKIN_RING_XZ.map(xz);      // plain #738492 footprint
 export const BATTERY_STAND = godotToMap(LARKIN_JUNCTION_XZ[0], LARKIN_JUNCTION_XZ[1] + 2.2); // power_story.gd:175
-
-// Mirrors power_place.gd admits(): west of the window, only the Eddy approach to Larkin is walkable.
-export function eddyDistance(p) {
-  let best = Infinity;
-  for (let i = 1; i < EDDY_WEST.length; i++) best = Math.min(best, distanceToSegment(p, EDDY_WEST[i - 1], EDDY_WEST[i]));
-  return best;
-}
-export const inside = (p, b) => p.x >= b.left && p.x <= b.right && p.y >= b.top && p.y <= b.bottom;
-export function proposedWalkable(p, ways) {
-  if (inside(p, BOUNDS)) return streetDistance(p, ways) < STREET_CORRIDOR;
-  return p.x >= WALK_EXTENT.left && p.x < BOUNDS.left && p.y >= BOUNDS.top && p.y <= BOUNDS.bottom && eddyDistance(p) < STREET_CORRIDOR;
-}
-// core.js findPath with the proposed walkable test and a cell limit from WALK_EXTENT
-// (core.js findPath reads its module BOUNDS and takes no bounds argument).
-export function proposedFindPath(start, goal, ways, walk = proposedWalkable) {
-  if (!walk(goal, ways)) return [];
-  const step = 10, key = p => `${p.x},${p.y}`, E = WALK_EXTENT;
-  const limit = Math.ceil((E.right - E.left) / step + 1) * Math.ceil((E.bottom - E.top) / step + 1);
-  const cells = new Map();
-  const passable = p => { const id = key(p); if (!cells.has(id)) cells.set(id, walk(p, ways)); return cells.get(id); };
-  const snap = p => ({ x: Math.round(p.x / step) * step, y: Math.round(p.y / step) * step });
-  const s = snap(start), g = snap(goal), queue = [s], seen = new Map([[key(s), null]]);
-  for (let i = 0; i < queue.length && i < limit; i++) {
-    const current = queue[i];
-    if (Math.hypot(current.x - g.x, current.y - g.y) < 12) {
-      const path = [{ x: goal.x, y: goal.y }]; let cursor = current;
-      while (cursor) { path.unshift(cursor); cursor = seen.get(key(cursor)); }
-      return path;
-    }
-    for (const [dx, dy] of [[step, 0], [-step, 0], [0, step], [0, -step]]) {
-      const p = { x: current.x + dx, y: current.y + dy };
-      if (!seen.has(key(p)) && passable(p)) { seen.set(key(p), current); queue.push(p); }
-    }
-  }
-  return [];
-}
 
 // --- Fork anchors (opening block uses the fork's own positions, not converted Godot ones) ---
 export const START = { x: 95, y: -47 };                      // core.js initialState().player

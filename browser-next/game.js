@@ -101,7 +101,7 @@ const ending = createEnding({ doc: document, win: window, modal, settle, getStat
 // Leaving the circle returns focus to the button that opened it: the hosting dialog's (its title once the circle's Complete
 // hosted the beats) or the afterglow's.
 const rhythm = createRhythm({ doc: document, win: window, modal, getState: () => state, show, status: modalStatus, toast, act, music, volume: () => settings.volume, unlocked: () => rewards.unlocked, toggleMusic, stopWalk,
-  receipt: () => sceneReceipt(saveReason()), objective: () => nextObjective(state, storyWorld()).text, sparks: () => sparkCount(state, talkExtras()), lastChapter: () => !chapterCardDue(lastChapter, state),
+  hostingKey: () => hostingKey(state), receipt: () => sceneReceipt(saveReason()), objective: () => nextObjective(state, storyWorld()).text, sparks: () => sparkCount(state, talkExtras()), lastChapter: () => !chapterCardDue(lastChapter, state),
   afterClose: (origin, text, notice = '') => { if (notice) chapterNotice = notice; if (origin === 'hosting' && state.hosting.order.length) return hostingScreen(text, 'host-rhythm'); close($('#rhythm-circle') || canvas); if (text) toast(text); } });
 // The side stories (visits-ui.js with the episode screens and the neighborhood part): one visit-only session over the saved state,
 // never saved itself; the one saved field, state.surprises, changes through act(). Their host is spec 3.2's.
@@ -212,7 +212,14 @@ function adoptSave(result, raw, keep) {
 // visitsClosed: a side-story screen that starting the session over closed.
 function reread({ rebase = false } = {}) {
   let raw;
-  try { raw = localStorage.getItem(SAVE_KEY); } catch { storageAvailable = false; return null; }
+  try { raw = localStorage.getItem(SAVE_KEY); }
+  catch {
+    // A failed read is not evidence that the last write base is still current.
+    storageAvailable = false; saveUI(); notify(t(REFUSED_TEXT.storage));
+    return { unavailable: true };
+  }
+  // Clear a transient read warning. A refused write still has its own visit-only receipt.
+  if (!storageAvailable) { storageAvailable = true; saveUI(); }
   if (raw === lastRaw) return null;
   const result = parseGodotSave(raw, { initialState }), before = state, base = envelope, loaded = result.status === 'loaded', scenes = loadedScenes;
   adoptSave(result, raw, before);
@@ -231,27 +238,34 @@ const ownEnvelope = s => buildGodotSave(recovery.envelope, s, { reset: true }).e
 const syncNotice = changed => t(held ? SAVE_TEXT.held : changed.result.status === 'fresh' ? GAME_TEXT.syncNotice.theSharedSaveWas : changed.closed ? FORK_TEXT.copiesChanged : changed.visitsClosed ? VISITS_FORK_TEXT.adopted : GAME_TEXT.syncNotice.progressSavedInAnother);
 function syncStored() {
   const changed = reread();
-  if (!changed) return;
+  if (!changed || changed.unavailable) return;
   updateUI(); if (recovery) offerRecovery(); else notify(syncNotice(changed));
 }
 const savedFields = s => JSON.stringify(FORK_FIELDS.map(key => s[key]));
-// The keepsake layout Godot holds for this tab's progress (take_keepsake_photo keeps it).
-const photoLayout = () => (recovery ? recovery.envelope : envelope)?.epilogue?.photo?.layout;
-// False when the action no longer applies to a save another tab or edition wrote first, so nothing was written for it.
-function persist(action) {
+// Only edit or complete the draft the player saw, including when another tab's write arrives during the click.
+const hostingKey = s => JSON.stringify([s.hosting.order, s.hosting.order.length ? null : s.programme.published, s.hosting.results.length, s.hosting.draft]);
+const staleHost = (base, action) => action.displayedHost && action.displayedHost !== hostingKey(base);
+// Return the state the action actually applied to, or null if it no longer applies. A refused write still counts for this visit.
+function persist(action, before) {
   const changed = reread({ rebase: true });
-  if (recovery) { updateUI(); offerRecovery(); return true; }
+  if (changed?.unavailable) {
+    if (recovery) offerRecovery(t(KEEP_REFUSED.storage));
+    else if (!held) saveInfo = { status: 'refused', reason: 'storage', bytes: saveInfo.bytes };
+    return before;
+  }
+  if (recovery) { offerRecovery(); return before; }
   if (changed && !held) {
     // Rebase: the same action on the stored progress. Nothing to write when it changes nothing there.
-    const base = state, redo = action.type === 'photo' ? { ...action, layout: photoLayout() } : action;
-    state = applyAction(base, redo); updateUI();
+    const base = state;
+    state = staleHost(base, action) ? base : applyAction(base, action);
     if (savedFields(state) === savedFields(base)) {
       const gone = savedFields(base) !== savedFields(changed.before);
-      notify(gone ? `${syncNotice(changed)} ${t(GAME_TEXT.persist.yourLastChangeNo)}` : syncNotice(changed)); return !gone;
+      notify(gone ? `${syncNotice(changed)} ${t(GAME_TEXT.persist.yourLastChangeNo)}` : syncNotice(changed)); return null;
     }
+    before = base;
   }
-  if (held) { saveUI(); if (changed) notify(t(SAVE_TEXT.held)); return true; }
-  commit(buildGodotSave(envelope, state)); return true;
+  if (held) { if (changed) notify(t(SAVE_TEXT.held)); return before; }
+  commit(buildGodotSave(envelope, state)); return before;
 }
 function commit(out) {
   if (!out.ok) { saveInfo = { status: 'refused', reason: out.reason, bytes: out.bytes }; saveUI(); notify(saveText()); return false; }
@@ -272,6 +286,7 @@ const KEEP_REFUSED = GAME_TEXT.keepRefused;
 // This tab's progress is dropped only once the combined save is written.
 function recover() {
   const changed = reread();
+  if (changed?.unavailable) return offerRecovery(t(KEEP_REFUSED.storage));
   if (!recovery) { if (changed) notify(syncNotice(changed)); return; }
   const out = combineSaves(envelope, state, recovery.envelope, recovery.scenes);
   if (!out.ok || !commit(out)) { offerRecovery(t(KEEP_REFUSED[out.ok ? 'storage' : out.reason] || KEEP_REFUSED.other)); return; }
@@ -282,6 +297,7 @@ function recover() {
 }
 function declineRecovery() {
   const changed = reread();
+  if (changed?.unavailable) return offerRecovery(t(KEEP_REFUSED.storage));
   if (!recovery) { if (changed) notify(syncNotice(changed)); return; }
   recovery = null; adoptSave(parseGodotSave(lastRaw, { initialState }), lastRaw, state); close();
   // The shared save replaces this tab's progress as a load does: this visit's session and the ending's copies start over.
@@ -297,7 +313,16 @@ function saveSettings() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringif
 // Only a reducer's new state is persisted, and only when it changes what the shared save holds. False when the action
 // changed nothing, or no longer applied to a save another tab or edition wrote first.
 function act(action) {
-  const before = state, next = applyAction(state, action);
+  if (staleHost(state, action)) { notify(t(GAME_TEXT.persist.yourLastChangeNo)); return false; }
+  let before = state, next = applyAction(state, action);
+  const changed = next !== before;
+  if (changed) {
+    state = next;
+    if (savedFields(next) !== savedFields(before)) before = persist(action, before);
+    updateUI();
+    if (!before) return false;
+    next = state;
+  }
   // Godot trigger_progress_cue: this action's chime, under the Sounds setting and the first-press unlock, and its banner, which
   // reads the state after the action. Loads never chime or burst.
   const cues = progressCues(before, next, action);
@@ -308,9 +333,7 @@ function act(action) {
     // choose_gathering_layout's own burst, for a choice the reducer took (Godot bursts again for the same layout).
     if (action.type === 'layout' && next !== before) burst(layoutBurst(action.value, values.sparks));
   } catch { /* a banner never holds up an action */ }
-  if (next === state) return false;
-  state = next; updateUI();
-  return savedFields(next) === savedFields(before) || persist(action);
+  return changed;
 }
 function show(html) {
   voicesHost.dismiss();
@@ -541,13 +564,19 @@ function civicScreen(message = '', focusId = '') {
 }
 function hostingScreen(message = '', focusId = '') {
   if (!state.opened) return;
-  const host = state.hosting, id = currentActivity(host), draft = host.draft;
+  const host = state.hosting, id = currentActivity(host), draft = host.draft, displayedHost = hostingKey(state);
+  const confirm = action => {
+    if (act({ ...action, displayedHost })) return true;
+    const recorded = action.type === 'host-complete' && state.hosting.results[host.results.length]?.id === action.id;
+    if (state.opened) hostingScreen(recorded ? t(GAME_TEXT.hostingScreen.thisPartIsAlready) : ''); else close();
+    return false;
+  };
   if (!host.order.length) {
     if (programmeIssue(state.programme.published)) return programmeEditor();
     show(`<span class="eyebrow">${t(GAME_TEXT.hostingScreen.aSecondAfternoonFictional)}</span><h2 id="modal-title">${t(GAME_TEXT.hostingScreen.letsBringTheProgramme)}</h2><p>${t(GAME_TEXT.hostingScreen.beaHasTheInvitations)}</p><ol>${state.programme.published.map(key => `<li>${t(segment(key).name)} · ${t(segment(key).owner)}</li>`).join('')}</ol><p>${t(GAME_TEXT.hostingScreen.youDecideWhenTo)}</p><p class="footnote">${t(GAME_TEXT.hostingScreen.startingKeepsACopy)}</p><div class="button-row">${button('host-begin', `${t(GAME_TEXT.hostingScreen.beginOurSecondAfternoon)} ↗`, true)}${button('host-close', t(GAME_TEXT.hostingScreen.anotherTime))}</div>`);
     modalReturnTarget = $('#host-afternoon');
     $('#modal-title').setAttribute('tabindex', '-1'); $('#modal-title').focus({ preventScroll: true });
-    bind('host-begin', () => { stopWalk(); act({ type: 'host-start' }); hostingScreen(t(GAME_TEXT.hostingScreen.theNeighborsAreHere)); });
+    bind('host-begin', () => { stopWalk(); if (confirm({ type: 'host-start' })) hostingScreen(t(GAME_TEXT.hostingScreen.theNeighborsAreHere)); });
     bind('host-close', () => close($('#host-afternoon'))); return;
   }
   // All four hosted: there is no current activity, and the review is the ending's hosted view, which opens exactly then.
@@ -561,16 +590,14 @@ function hostingScreen(message = '', focusId = '') {
   if (id === 'pause') activity = `<p>${esc(quietHubText(draft.quiet))}</p><div class="host-choices">${Object.entries(QUIET_CHOICES).map(([key, label]) => `<button id="host-quiet-${key}" class="secondary-button" aria-pressed="${draft.quiet === key}">${t(label)}</button>`).join('')}</div>`;
   show(`<span class="eyebrow">${tf(GAME_TEXT.hostingScreen.ourSecondAfternoonOf, { results: host.results.length + 1 })}</span><h2 id="modal-title">${t(segment(id).name)} · ${t(segment(id).owner)}</h2><ol id="hosting-order">${host.order.map((key, i) => `<li ${i === host.results.length ? 'aria-current="step"' : ''}>${i < host.results.length ? '✓ ' : ''}${t(segment(key).name)}</li>`).join('')}</ol>${message ? `<p class="grid-message">${message}</p>` : ''}${activity}<div class="button-row">${button('host-complete', gdFormat(HUB_LABELS.programmeHost, host.results.length), true)}${button('host-close', t(GAME_TEXT.hostingScreen.saveExploreTheBlock))}</div>${host.results.length ? `<details class="host-memories"><summary>${t(GAME_TEXT.hostingScreen.whatWeShared)}</summary><ol>${host.results.map(result => `<li>${esc(hostedDetail(state, result.id).split('\n').at(-1))}</li>`).join('')}</ol></details>` : ''}<p class="footnote">${t(GAME_TEXT.hostingScreen.thisGatheringKeepsThe)}</p>`);
   modalReturnTarget = $('#host-afternoon');
-  const edit = (action, control) => { act(action); hostingScreen('', control); };
+  const edit = (action, control) => { act({ ...action, displayedHost }); if (state.opened) hostingScreen('', control); else close(); };
   for (const key of Object.keys(STORY_CHOICES)) bind(`host-story-${key}`, () => edit({ type: 'host-story', value: key }, `host-story-${key}`));
   for (let step = 0; step < 8; step++) bind(`host-beat-${step}`, () => edit({ type: 'host-beat', step }, `host-beat-${step}`));
   for (let cell = 0; cell < 6; cell++) bind(`host-tile-${cell}`, () => edit({ type: 'host-tile', cell }, `host-tile-${cell}`));
   for (const value of ['warm', 'cool']) bind(`host-palette-${value}`, () => edit({ type: 'host-palette', value }, `host-palette-${value}`));
   for (const value of Object.keys(QUIET_CHOICES)) bind(`host-quiet-${value}`, () => edit({ type: 'host-quiet', value }, `host-quiet-${value}`));
   bind('host-complete', () => {
-    const previousCount = state.hosting.results.length;
-    act({ type: 'host-complete', id });
-    hostingScreen(state.hosting.results.length > previousCount ? hostedCompletion(state, id) : t(GAME_TEXT.hostingScreen.thisPartIsAlready));
+    if (confirm({ type: 'host-complete', id })) hostingScreen(hostedCompletion(state, id));
   });
   bind('host-close', () => close($('#host-afternoon')));
   bind('host-rhythm', () => rhythm.open('hosting'));
@@ -627,7 +654,7 @@ function photoConsent() {
   bind('take-keepsake', () => {
     const participants = PHOTO_GUESTS.filter(id => $(`#photo-${id}`).checked);
     if (!participants.length) { $('#photo-message').textContent = t(GAME_TEXT.photoConsent.chooseAtLeastOne); return; }
-    act({ type: 'photo', participants, layout: photoLayout() }); viewKeepsake();
+    act({ type: 'photo', participants }); viewKeepsake();
   });
   bind('skip-keepsake', () => { const done = act({ type: 'skip-photo' }) && state.epilogue.photo.status === 'skipped'; close(); if (done) toast(t(GAME_TEXT.photoConsent.anAfternoonCanBe)); });
   bind('photo-later', close);
@@ -1131,19 +1158,34 @@ function showSettings() {
   $('#motion').addEventListener('change', event => { settings.reducedMotion = event.target.checked; document.documentElement.classList.toggle('reduced-motion', settings.reducedMotion); saveSettings(); });
   $('#language')?.addEventListener('change', event => chooseLanguage(event.target.value));
   $('#voices-enabled').addEventListener('change', event => setVoicesEnabled(event.target.checked)); voicesUI();
-  bind('restart', () => confirmRestart(() => { showSettings(); const restartButton = $('#restart'); restartButton.focus({ preventScroll: true }); restartButton.scrollIntoView({ block: 'nearest' }); }));
+  bind('restart', () => confirmRestart(() => { showSettings(); const restartButton = $('#restart'); restartButton.focus({ preventScroll: true }); restartButton.scrollIntoView({ block: 'nearest' }); }, lastRaw));
   bindSwap($('#swap-edition-settings'), () => { showSettings(); const link = $('#swap-edition-settings'); link.focus({ preventScroll: true }); link.scrollIntoView({ block: 'nearest' }); });
 }
 // Restart clears the shared key, so it resets the 3D edition too; Godot reads an absent save as a fresh one.
 // Keep has focus, and a held Enter never reaches Start fresh: press-settle.js drops every repeated Enter on a control.
 // back returns to wherever the confirmation was opened from.
-function confirmRestart(back) {
+function confirmRestart(back, expected) {
   show(`<span class="eyebrow">${t(GAME_TEXT.confirmRestart.aFreshStart)}</span><h2 id="modal-title">${t(GAME_TEXT.confirmRestart.anotherAfternoon)}</h2><p>${t(FORK_TEXT.restart)}${held ? ` ${t(GAME_TEXT.confirmRestart.theUnreadableSaveIs)}` : ''} ${t(GAME_TEXT.confirmRestart.reloadThe3dEdition)}</p><p>${t(GAME_TEXT.confirmRestart.yourSoundMotionAnd)}</p><div class="button-row">${button('confirm-restart', t(GAME_TEXT.confirmRestart.startFresh), true)}${button('cancel-restart', t(GAME_TEXT.confirmRestart.keepMyAfternoon))}</div>`);
-  bind('confirm-restart', restart); bind('cancel-restart', back);
+  bind('confirm-restart', () => restart(expected, back)); bind('cancel-restart', back);
   $('#cancel-restart').focus({ preventScroll: true });
 }
-function restart() {
-  try { localStorage.removeItem(SAVE_KEY); storageAvailable = true; } catch { storageAvailable = false; }
+function restart(expected, back) {
+  const changed = reread();
+  if (changed?.unavailable) return;
+  if (changed) updateUI();
+  if (lastRaw !== expected) {
+    if (recovery) return offerRecovery();
+    confirmRestart(back, lastRaw);
+    notify(changed ? syncNotice(changed) : t(GAME_TEXT.persist.yourLastChangeNo));
+    return;
+  }
+  try {
+    localStorage.removeItem(SAVE_KEY);
+    if (localStorage.getItem(SAVE_KEY) !== null) { notify(t(REFUSED_TEXT.other)); return; }
+    storageAvailable = true;
+  } catch {
+    storageAvailable = false; saveUI(); notify(t(REFUSED_TEXT.storage)); return;
+  }
   state = initialState(); held = false; envelope = freshEnvelope(); lastRaw = null; loadedScenes = {}; savedMessage = ''; recovery = null; saveInfo = { status: 'fresh', reason: null, bytes: 0 };
   resetSession(); ending.reset(); rhythm.stop();
   stopWalk(); if (world) { world.camera.overview(); if (world.width < 600) world.camera.follow(state.player); cameraUI(); }
@@ -1335,7 +1377,7 @@ window.addEventListener('storage', event => { if (event.key === SAVE_KEY || even
 window.addEventListener('resize', chapterUI);
 $('#journal-button').addEventListener('click', journal); $('#settings-button').addEventListener('click', showSettings);
 $('#map-info').addEventListener('click', mapInfo); $('#about-button').addEventListener('click', mapInfo);
-$('#open-gathering').addEventListener('click', finale); $('#save-start-over').addEventListener('click', () => confirmRestart(() => close($('#save-start-over'))));
+$('#open-gathering').addEventListener('click', finale); $('#save-start-over').addEventListener('click', () => confirmRestart(() => close($('#save-start-over')), lastRaw));
 bindSwap($('#swap-edition'), () => close($('#swap-edition')));
 $('#world-prompt').addEventListener('click', () => { if (!world) return; if (walkPath.length) { canvas.focus({ preventScroll: true }); toast(t(GAME_TEXT.page.walkingToYourStop)); return; } const nearest = world.nearest(); if (nearest) { stopWalk(); interact(nearest, 'talk'); } else { toast(t(GAME_TEXT.page.walkALittleCloser2)); canvas.focus({ preventScroll: true }); } });
 $('#recenter').addEventListener('click', () => { if (world) { world.camera.follow(state.player); cameraUI(); } });

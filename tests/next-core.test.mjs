@@ -124,7 +124,7 @@ test('photo, skip and pack follow Godot take_keepsake_photo, skip_keepsake_photo
   assert.equal(photo, open, 'Rook is not a photo guest');
   const taken = act(open, { type: 'photo', participants: ['thanh', 'bea'] });
   assert.deepEqual(taken.epilogue.photo, { status: 'taken', participants: ['bea', 'thanh'], layout: 'floor', palette: 'garden', mural: open.mural });
-  assert.equal(act(open, { type: 'photo', participants: ['bea'], layout: 'table' }).epilogue.photo.layout, 'table', 'the keepsake layout Godot holds wins');
+  assert.equal(act(open, { type: 'photo', participants: ['bea'], layout: 'table' }).epilogue.photo.layout, 'floor', 'a dormant photo cannot override the current gathering');
   const skipped = act(open, { type: 'skip-photo' });
   assert.deepEqual(skipped.epilogue.photo, { status: 'skipped' });
   assert.equal(act(skipped, { type: 'skip-photo' }), skipped, 'skip only from unasked');
@@ -235,6 +235,21 @@ test('reducers continue a Godot-written save, and the walks keep its Godot-only 
   assert.equal(out.ok, true, out.reason);
   assert.equal(JSON.parse(out.raw).block_opened, true); assert.equal(JSON.parse(out.raw).gathering_layout, 'table');
   assert.equal(JSON.parse(out.raw).epilogue.photo.layout, 'table');
+});
+
+test('a new keepsake uses the gathering after reload, including after a skipped photo', () => {
+  for (const layout of ['floor', 'table']) {
+    const ready = parseGodotSave(raw(readyEnvelope({ gathering_layout: layout })), { initialState });
+    const open = act(ready.state, { type: 'open' }, { type: 'skip-photo' });
+    const loaded = parseGodotSave(buildGodotSave(ready.envelope, open).raw, { initialState });
+    const capture = { type: 'photo', participants: ['bea'], layout: loaded.envelope.epilogue.photo.layout };
+    const taken = act(loaded.state, capture);
+    assert.equal(taken.epilogue.photo.layout, layout);
+    const stored = buildGodotSave(loaded.envelope, taken);
+    const copy = parseGodotSave(stored.raw, { initialState }).state;
+    assert.deepEqual(copy.epilogue.photo, taken.epilogue.photo);
+    assert.equal(applyAction(copy, { ...capture, participants: ['dez'] }), copy);
+  }
 });
 
 test('an open block without saved furniture gets a default arrangement, so visitors render', () => {

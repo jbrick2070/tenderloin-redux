@@ -725,7 +725,7 @@ test('Rhythm Circle hosting: toggles and Listen are host-beat actions; Complete 
 // The Rhythm Circle's DOM side on a stand-in dialog: host is game.js's, with these defaults.
 function circleHost(dialog, over = {}) {
   const statuses = [], toasts = [];
-  const host = { ...dialog, show: dialog.show, getState: () => hostedState(2), status: text => statuses.push(text), toast: text => toasts.push(text), act: () => true,
+  const host = { ...dialog, show: dialog.show, getState: () => hostedState(2), hostingKey: () => 'draft', status: text => statuses.push(text), toast: text => toasts.push(text), act: () => true,
     music: { enabled: false, starting: false, fileName: '', sketch: { ensureContext: () => null, mute() {}, position: () => 0 } }, volume: () => 0.7, unlocked: () => true,
     toggleMusic: async () => {}, receipt: () => 'Saved in this browser.', objective: () => '', sparks: () => 0, stopWalk() {}, lastChapter: () => false, afterClose: () => dialog.close(), ...over };
   return { host, statuses, toasts, circle: createRhythm(host) };

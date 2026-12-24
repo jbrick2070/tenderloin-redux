@@ -170,8 +170,6 @@ export function keepExploring(stories) {
   if (!stories.picker.open) return { stories, announce: '' };
   return { stories: closePicker(suspendStory(stories, activeEpisode(stories))), announce: L(T.keep_exploring.announce) };
 }
-// Godot reset_visit(): restart or a loaded save clears every visit and invitation.
-export const resetStories = () => initialStories();
 
 // Godot refresh(): entries (two per page), the reader and the footer.
 export function pickerView(stories, ctx = {}) {
