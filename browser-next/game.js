@@ -1312,6 +1312,10 @@ window.addEventListener('keydown', event => { if (event.key === 'Escape' && even
 window.addEventListener('keydown', event => {
   // D13: KeyW/A/S/D/E and the arrows by position, so non-Latin layouts walk; every other key by its typed identity, as before.
   const key = inputKey(event);
+  // Ctrl+D, Alt+Left and Cmd+S belong to the browser; Ctrl with Alt is AltGr, which types. macOS sends no keyup for a key
+  // released while Cmd is down, so Cmd also ends a walk in progress.
+  if (event.metaKey) { releaseKeys(); walkOnClose = null; return; }
+  if (!!event.ctrlKey !== !!event.altKey) return;
   if (modal.open && world && !event.repeat && MOVE_KEYS.includes(key) && startupContinue && body.querySelector('[data-chapter-card] #begin')) { event.preventDefault(); walkOnClose = key; if (event.code) heldCodes.set(event.code, key); startupContinue(); return; }
   if (modal.open || !world) return;
   if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName) || document.activeElement?.isContentEditable) return;

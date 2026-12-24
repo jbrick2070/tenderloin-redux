@@ -541,9 +541,9 @@ function keyboardHarness({ modalOpen = false, focused = 'CANVAS', startupCard = 
   const doc = { activeElement: { tagName: focused, isContentEditable: false } };
   const body = { querySelector: () => startupCard ? {} : null };
   const MOVE_KEYS = /\nconst MOVE_KEYS = (\[[^\n]*\]);/.exec(GAME)[1];
-  const run = new Function('window', 'inputKey', 'keys', 'heldCodes', 'page', 'document', 'body', 'stopWalk', 'interact', 'toast',
+  const run = new Function('window', 'inputKey', 'keys', 'heldCodes', 'page', 'document', 'body', 'stopWalk', 'interact', 'toast', 'releaseKeys',
     `const MOVE_KEYS = ${MOVE_KEYS}; let walkOnClose = null; const modal = page.modal, world = page.world, startupContinue = page.startupContinue;\n${block}\nreturn { get walkOnClose() { return walkOnClose; } };`);
-  const state = run(win, I.inputKey, keys, heldCodes, page, doc, body, () => calls.push('stop'), (o, how) => calls.push(`interact ${o.id} ${how}`), text => calls.push(`toast ${text}`));
+  const state = run(win, I.inputKey, keys, heldCodes, page, doc, body, () => calls.push('stop'), (o, how) => calls.push(`interact ${o.id} ${how}`), text => calls.push(`toast ${text}`), () => { keys.clear(); heldCodes.clear(); });
   const fire = (type, init) => { const event = { repeat: false, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; }, ...init }; for (const fn of listeners[type]) fn(event); return event; };
   return { keys, heldCodes, calls, state, page, doc, down: init => fire('keydown', init), up: init => fire('keyup', init) };
 }
@@ -582,6 +582,18 @@ test('game.js on a US layout is unchanged: repeats, typing, dialogs, the startup
   assert.equal(card.down({ key: 'ي', code: 'KeyD' }).defaultPrevented, true);
   assert.deepEqual([card.calls, card.state.walkOnClose], [['continue'], 'd'], 'an Arabic D on the startup card starts and walks once it closes');
   card.up({ key: 'd', code: 'KeyD' }); assert.equal(card.state.walkOnClose, null, 'released before the card closed: no walk');
+});
+test('game.js leaves browser shortcuts alone, and Cmd ends a walk whose keyup macOS never sends', () => {
+  const h = keyboardHarness();
+  for (const event of [{ key: 'd', code: 'KeyD', ctrlKey: true }, { key: 's', code: 'KeyS', metaKey: true }, { key: 'e', code: 'KeyE', ctrlKey: true }, { key: 'ArrowLeft', code: 'ArrowLeft', altKey: true }, { key: 'Enter', code: 'Enter', ctrlKey: true }])
+    assert.equal(h.down(event).defaultPrevented, false, JSON.stringify(event));
+  assert.deepEqual([[...h.keys], h.calls], [[], []], 'no walk, no conversation');
+  h.down({ key: 'w', code: 'KeyW' }); h.down({ key: 'Meta', code: 'MetaLeft', metaKey: true }); assert.deepEqual([[...h.keys], h.heldCodes.size], [[], 0], 'Cmd stops the walk');
+  h.down({ key: 'w', code: 'KeyW' }); h.down({ key: 'Control', code: 'ControlLeft', ctrlKey: true }); assert.deepEqual([...h.keys], ['w'], 'Ctrl alone leaves a held W walking: its keyup still comes');
+  h.up({ key: 'w', code: 'KeyW', ctrlKey: true }); assert.deepEqual([...h.keys], []);
+  h.down({ key: 'd', code: 'KeyD', ctrlKey: true, altKey: true }); assert.deepEqual([...h.keys], ['d'], 'AltGr is not a shortcut');
+  const card = keyboardHarness({ modalOpen: true, startupCard: true });
+  card.down({ key: 'd', code: 'KeyD', ctrlKey: true }); assert.deepEqual([card.calls, card.state.walkOnClose], [[], null], 'a shortcut on the startup card does not start the walk');
 });
 
 // ------------------------------------------------------------------------------------------------- review fixes
