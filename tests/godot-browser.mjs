@@ -282,7 +282,8 @@ async function verifyStreetSignature(page,tap,snap) {
     // Cross the existing8px drag threshold before returning to the requested
     // inspection offset; a tiny final correction must never become a street tap.
     await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x+16*c.width/s.viewport_width,y);await page.mouse.move(x+dx*c.width/s.viewport_width,y+dy*c.height/s.viewport_height,{steps:10});await page.mouse.up();
-    const frame=s.ui_frame;await page.waitForFunction(f=>window.__tenderloinGodotA11ySnapshot.ui_frame>f+4,frame);s=await snap();
+    // Count frames from after the drag: before it, a slow machine can hand back a banner position the camera has left.
+    const frame=(await snap()).ui_frame;await page.waitForFunction(f=>window.__tenderloinGodotA11ySnapshot.ui_frame>f+4,frame);s=await snap();
     assert.ok(!s.following_player&&!s.player_grounding.path_active,'actual street-signature inspection owns the camera without starting a route');
     assert.deepEqual([s.player_grounding.x,s.player_grounding.z],[ground.x,ground.z],'street-signature framing leaves the player still');
   }
