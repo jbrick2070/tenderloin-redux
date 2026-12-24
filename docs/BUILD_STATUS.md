@@ -1,6 +1,20 @@
 # Build status
 
-## Current: street view decision 6, a conversation keeps the eye, deployed - November 4, 2026 UTC
+## Current: five review fixes, on a branch, not deployed - December 24, 2026 UTC
+
+A full review of the repository found these, and the creator asked for the first five to be fixed. They are on `claude/charming-heisenberg-v8y6gr`, for review; merging to main without `[skip ci]` publishes them.
+
+- **3D: progress is not written over.** Before each write the game reads the shared save again. If another tab or the 2D edition has written since, it leaves that save alone and says "Visit-only: newer progress in another tab. Please reload." A save it cannot read (damaged, or from a newer build) is copied to `tenderloin-redux.godot.save.v1.unread` (then `.unread2`, `.unread3`; never replaced) before the first write over it, and the first card says so. A null or a list where text belongs no longer stops the load half way.
+- **3D: every planned walk ends.** Meeting Dez first and then walking to Rook stood still for good at Rook's speaker, as did some walks past Celeste's easel and east from Larkin. The planner now checks the first leg and the steps beside the easel and the speaker, the walker allows 0.25 m of slack along a planned route, and a route whose first step stays blocked ends with "Route blocked".
+- **2D: a script that cannot load shows an error.** `browser-next/boot.js` starts `game.js` and, if any module fails, replaces "Finding our corner" with an error and Try again, which also fetches the scripts anew, so files cached across a deploy cannot keep it broken.
+- **2D: browser shortcuts are the browser's.** Ctrl, Alt and Cmd combinations no longer walk or talk, and Cmd ends a walk whose keyup macOS never sends.
+- **Field Guide: nothing is lost quietly.** When storage is full, notes, tags and the photos already stored keep saving, and a banner says how many photos are only on the screen and to export now.
+
+Evidence: the Node tests (843 of 843) and `npm run check`; the full native 4.7.2 suite, with new checks in `godot/tests/save_and_walk_checks.gd` that fail on the old code; 1,325 walks from two grids of start points to the nine places a player is sent, and all 72 walks from one of those places to another, every one of which arrived (before, 20 of the walks to Bea and Celeste did not); the 2D browser suites (`next-browser`, `next-ending`, `next-visits`), with the 3D export beside them; the Field Guide browser suite, with a new storage-full case; `tests/persistence-browser.mjs` at three sizes; and a two-tab and an unreadable-save test on the exported web build. `index.pck` is 1,540,344 bytes.
+
+Open: the full `npm run godot:browser` suite has not been run on this branch, and nothing here has been tried on a real phone or a Mac. The Field Guide still holds only about 17 photos; moving them to IndexedDB would lift that.
+
+## Street view decision 6, a conversation keeps the eye, deployed - November 4, 2026 UTC
 
 The creator's decision 6 ("stay at eye level in a conversation unless it becomes hard to read; I am fine with the switch like an old Ultima game") is on main (merge `0a455fd`, tree identical to the tested `4a80de8`):
 
