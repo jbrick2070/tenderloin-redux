@@ -35,7 +35,7 @@ test('the registry names every exported text table, or excludes it with a reason
   const registered = new Map(REGISTRY.map(r => [r.module, new Set(r.tables)]));
   const unlisted = [];
   for (const file of files) {
-    if (['game.js', 'sketch-worklet.js', 'i18n.js'].includes(file)) continue; // the DOM shell (I2a moves its text to game-text.js), the audio worklet, and this module's bootstrap strings
+    if (['boot.js', 'game.js', 'sketch-worklet.js', 'i18n.js'].includes(file)) continue; // the start script (English by design: i18n.js may be what failed), the DOM shell (I2a moves its text to game-text.js), the audio worklet, and this module's bootstrap strings
     const m = await import(pathToFileURL(fileURLToPath(new URL(file, FORK))).href);
     for (const [name, value] of Object.entries(m)) {
       if (typeof value === 'function') continue;
