@@ -16,7 +16,12 @@ Six small stories after the review fixes below, one commit each, on `claude/char
 
 Evidence: the full native 4.7.2 suite and the Node tests (843 of 843). Held-key steps end with every control and the camera in the same place in 20 situations at four screen sizes; every label matches in 46 places and views; pictures of the trees match at rest and in the wind; eleven before-and-after views differ only by single pixels on round outlines. New checks fail on the old code. `index.pck` is 1,546,364 bytes.
 
-Open: not tried on a real phone or a Mac, so the gain there is not measured.
+The 3D browser suite, on this code (game commit `eebdb13`), in adapted test copies because the test machine draws only 3 to 6 frames a second: the game clock moves at most 25 ms a drawn frame (12 ms in the orbital view), waits are 16 times longer, and the run is split and continued from saved states. Everything passed that way: 1100x760, 390x667 and 320x667 from the opening to the last scene, the final part with the other screen shapes, save recovery and guided walks, and the drum bar heard at every size, on its own where the main run skipped it. No fault was found in the game. One test fault was: `verifyStreetSignature` counted frames from before the camera drag and could read the street banner's old position; it now counts from after it.
+
+Open:
+
+- No uninterrupted `npm run godot:browser` on this branch yet; one on a machine with a graphics card is the last check before a merge. The adapted run says nothing about real frame speed. The suite's closing check for console errors and outside requests, and its final tally, did not run over the split parts: the page recordings that were saved hold no error, but long stretches at each size, most of all the opening scenes at 390x667 and the middle of 1100x760, have no recording.
+- Not tried on a real phone or a Mac, so the gain there is not measured.
 
 ## Five review fixes, on a branch, not deployed - December 24, 2026 UTC
 
@@ -30,7 +35,7 @@ A full review of the repository found these, and the creator asked for the first
 
 Evidence: the Node tests (843 of 843) and `npm run check`; the full native 4.7.2 suite, with new checks in `godot/tests/save_and_walk_checks.gd` that fail on the old code; 1,325 walks from two grids of start points to the nine places a player is sent, and all 72 walks from one of those places to another, every one of which arrived (before, 20 of the walks to Bea and Celeste did not); the 2D browser suites (`next-browser`, `next-ending`, `next-visits`), with the 3D export beside them; the Field Guide browser suite, with a storage-full case and one that fills the guide with notes and then stores a full game save and its copy; `tests/persistence-browser.mjs` at three sizes; and a two-tab and an unreadable-save test on the exported web build. `index.pck` is 1,540,344 bytes.
 
-Open: the full `npm run godot:browser` suite has not been run on this branch, and nothing here has been tried on a real phone or a Mac. The Field Guide still holds only about 16 photos; moving them to IndexedDB would lift that.
+Open: the 3D browser suite is covered in the section above, and nothing here has been tried on a real phone or a Mac. The Field Guide still holds only about 16 photos; moving them to IndexedDB would lift that.
 
 ## Street view decision 6, a conversation keeps the eye, deployed - November 4, 2026 UTC
 
