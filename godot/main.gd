@@ -11147,16 +11147,21 @@ func read_save_json(suffix: String = "") -> String:
 		return String(value) if value is String else ""
 	return FileAccess.get_file_as_string(save_path + suffix) if FileAccess.file_exists(save_path + suffix) else ""
 
-## Copies an unreadable stored save aside before the first write over it. An earlier copy is never replaced.
+## Copies an unreadable stored save aside before the first write over it: to ".unread", then ".unread2" and on, so an
+## earlier copy is never replaced and there is always a next place. False only when the copy cannot be stored.
 func keep_unread_save() -> bool:
-	for suffix in [".unread", ".unread2", ".unread3"]:
-		var kept := read_save_json(suffix)
-		if kept.is_empty() and write_save_json(GODOT_WEB_STORAGE_KEY + suffix, save_path + suffix, unread_save_raw):
-			kept = read_save_json(suffix)
-		if kept == unread_save_raw:
-			unread_save_raw = ""
-			return true
-	return false
+	var suffix := ".unread"
+	var kept := read_save_json(suffix)
+	var count := 1
+	while not kept.is_empty() and kept != unread_save_raw:
+		count += 1
+		suffix = ".unread%d" % count
+		kept = read_save_json(suffix)
+	if kept.is_empty() and write_save_json(GODOT_WEB_STORAGE_KEY + suffix, save_path + suffix, unread_save_raw):
+		kept = read_save_json(suffix)
+	if kept != unread_save_raw: return false
+	unread_save_raw = ""
+	return true
 
 func save_godot_settings() -> bool:
 	var env := {"schema": "tenderloin-redux.godot.settings.v1", "version": 1, "neighborhood_voices": voices_enabled, "reward_sounds": reward_sounds_enabled}

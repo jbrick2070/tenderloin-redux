@@ -1,7 +1,7 @@
 extends RefCounted
 # Progress is never written over a newer or an unreadable save, and a planned walk always ends.
 # Uses the suite's own isolated save path; the caller's file, path and scene state are put back.
-const COPIES := [".unread", ".unread2", ".unread3"]
+const COPIES := [".unread", ".unread2", ".unread3", ".unread4", ".unread5"]
 
 static func put(path: String, raw: String) -> void:
 	var file := FileAccess.open(path, FileAccess.WRITE)
@@ -42,7 +42,7 @@ static func unreadable(suite: SceneTree, game: Node, full: String, save: String)
 	newer.version = 2
 	var stranger: Dictionary = JSON.parse_string(full)
 	stranger.visited_neighbors.append("someone-new")
-	var raws: Array[String] = [JSON.stringify(newer), JSON.stringify(stranger), "{half a sa"]
+	var raws: Array[String] = [JSON.stringify(newer), JSON.stringify(stranger), "{half a sa", "{a fourth"]
 	for i in range(raws.size()):
 		put(save, raws[i])
 		suite.require(not game.load_godot_state() and game.save_load_status == "recovered" and text(save) == raws[i], "an unreadable save starts fresh and stays stored")
@@ -51,8 +51,13 @@ static func unreadable(suite: SceneTree, game: Node, full: String, save: String)
 		game.hide_story_card()
 		suite.require(game.save_godot_state() and text(save + COPIES[i]) == raws[i], "the first write keeps an exact copy first")
 		for earlier in range(i): suite.require(text(save + COPIES[earlier]) == raws[earlier], "an earlier copy is never replaced")
-	put(save, "{a fourth")
-	suite.require(not game.load_godot_state() and not game.save_godot_state() and text(save) == "{a fourth", "with no room for a copy, the stored save is left alone")
+	# A folder in the next copy's place: the copy cannot be stored.
+	var taken := ProjectSettings.globalize_path(save + COPIES[4])
+	DirAccess.make_dir_absolute(taken)
+	put(save, "{a fifth")
+	suite.require(not game.load_godot_state() and not game.save_godot_state() and text(save) == "{a fifth", "when a copy cannot be stored, the stored save is left alone")
+	DirAccess.remove_absolute(taken)
+	suite.require(game.save_godot_state() and text(save + COPIES[4]) == "{a fifth", "and it is copied as soon as it can be")
 	put(save, raws[0])
 	suite.require(not game.load_godot_state() and game.save_godot_state() and text(save + COPIES[1]) == raws[1], "a copy already kept is enough")
 	put(save, full)
