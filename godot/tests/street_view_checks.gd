@@ -110,8 +110,9 @@ static func motion_sample(game: Node) -> Array:
 		out.append(game.park_tree_canopies[i].rotation)
 	for i in range(mini(4, game.planter_canopy_nodes.size())):
 		out.append(game.planter_canopy_nodes[i].position)
-	if game.street_tree_lower_mm != null and game.street_tree_points.size() > 0:
-		out.append(game.street_tree_lower_mm.get_instance_transform(0))
+	for canopy_mat in game.street_tree_canopy_materials: # The graphics card turns these canopies; wind is all it is told.
+		var wind: Vector2 = canopy_mat.get_shader_parameter("wind")
+		out.append(game.street_tree_sway(0, wind.x, wind.y))
 	out.append(game.guide_marker.rotation)
 	out.append(game.guide_marker.position)
 	return out

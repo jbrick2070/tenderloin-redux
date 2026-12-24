@@ -1688,6 +1688,14 @@ func run() -> void:
 	var calm_xf: Array = study.street_tree_canopy_xforms(0, 0.0, 0.0)
 	var gust_xf: Array = study.street_tree_canopy_xforms(0, street_sway_after.x, street_sway_after.y)
 	require(absf(park_canopy.rotation.x) < 0.06 and absf(park_canopy.rotation.z) < 0.06 and absf(street_sway_after.x) < 0.06 and absf(street_sway_after.y) < 0.06 and (gust_xf[1] as Transform3D).origin.distance_to((calm_xf[1] as Transform3D).origin) < 0.4, "tree sway stays gentle")
+	var canopy_shader: String = study.TREE_CANOPY_SHADER_CODE
+	require(canopy_shader.contains("float(INSTANCE_ID) * 0.83") and canopy_shader.contains("sin(wind.x * 1.25 + phase) * 0.035 * wind.y") and canopy_shader.contains("sin(wind.x * 0.9 + phase * 1.6) * 0.045 * wind.y") and study.street_tree_canopy_materials.size() == 2, "the canopy shader and street_tree_sway turn a tree by the same amounts")
+	for canopy_i in range(2):
+		var canopy: MultiMeshInstance3D = study.get_node("StreetTrees/" + ["StreetTreeCanopyLower", "StreetTreeCanopyUpper"][canopy_i])
+		var canopy_wind: Vector2 = canopy.material_override.get_shader_parameter("wind")
+		require(canopy.material_override == study.street_tree_canopy_materials[canopy_i] and study.street_tree_sway(0, canopy_wind.x, canopy_wind.y).is_equal_approx(street_sway_after), "both canopy layers are told the current wind")
+		# A run without a screen stores no instances, so this one needs a screen.
+		require(canopy.multimesh.buffer.is_empty() or canopy.multimesh.get_instance_transform(0).is_equal_approx(calm_xf[canopy_i]), "canopies stay stored at rest, so the wind is added once")
 	require(study.get_node_or_null("EateryCounters") != null and study.eatery_counter_nodes.size() == study.NEIGHBORHOOD_EATERIES.size() and study.get_node("StreetLifeDecor/NeighborhoodEateries").get_child_count() == 6, "each eatery has a sidewalk counter set while NeighborhoodEateries keeps its 6 storefronts")
 	var counters_ok := true
 	for c_i in range(study.eatery_counter_points.size()):

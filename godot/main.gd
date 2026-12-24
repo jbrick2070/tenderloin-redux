@@ -1007,6 +1007,7 @@ var street_tree_scales: Array[float] = []
 var street_tree_yaws: Array[float] = []
 var street_tree_lower_mm: MultiMesh
 var street_tree_upper_mm: MultiMesh
+var street_tree_canopy_materials: Array[ShaderMaterial] = [] # Lower, upper.
 var street_tree_sway_sample := Vector2.ZERO
 var wind_clock := 0.0
 var eatery_counter_nodes: Array[Node3D] = []
@@ -1150,6 +1151,46 @@ void fragment() {
 	EMISSION = COLOR.rgb * lit * night_glow * 0.9;
 }
 """
+
+# Street tree canopies: vertex_color_material()'s look, with the wind worked out on the graphics card. Every vertex turns about
+# its trunk top, as street_tree_canopy_xforms(i, rx, rz) turns the whole canopy; part_scale and part_offset are that canopy's
+# place on its tree, for a tree of scale 1. wind is the clock and the gust.
+const TREE_CANOPY_SHADER_CODE := """
+shader_type spatial;
+render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
+uniform vec3 part_scale = vec3(1.0);
+uniform vec3 part_offset = vec3(0.0);
+uniform vec2 wind = vec2(0.0);
+void vertex() {
+	float phase = float(INSTANCE_ID) * 0.83;
+	float rx = sin(wind.x * 1.25 + phase) * 0.035 * wind.y;
+	float rz = sin(wind.x * 0.9 + phase * 1.6) * 0.045 * wind.y;
+	mat3 turn_x = mat3(vec3(1.0, 0.0, 0.0), vec3(0.0, cos(rx), sin(rx)), vec3(0.0, -sin(rx), cos(rx)));
+	mat3 turn_z = mat3(vec3(cos(rz), sin(rz), 0.0), vec3(-sin(rz), cos(rz), 0.0), vec3(0.0, 0.0, 1.0));
+	mat3 turn = turn_x * turn_z;
+	VERTEX = (turn * (VERTEX * part_scale + part_offset) - part_offset) / part_scale;
+	NORMAL = (turn * (NORMAL * part_scale)) / part_scale;
+}
+void fragment() {
+	ALBEDO = COLOR.rgb;
+	ROUGHNESS = 1.0;
+}
+"""
+const TREE_LOWER_SCALE := Vector3(1.0, 0.9, 1.0)
+const TREE_LOWER_OFFSET := Vector3(0.0, 0.85, 0.0)
+const TREE_UPPER_SCALE := Vector3(0.66, 0.66, 0.66)
+const TREE_UPPER_OFFSET := Vector3(0.28, 1.75, -0.18)
+
+func tree_canopy_material(part_scale: Vector3, part_offset: Vector3) -> ShaderMaterial:
+	var result := ShaderMaterial.new()
+	if street_tree_canopy_materials.is_empty():
+		result.shader = Shader.new()
+		result.shader.code = TREE_CANOPY_SHADER_CODE
+	else: result.shader = street_tree_canopy_materials[0].shader
+	result.set_shader_parameter("part_scale", part_scale)
+	result.set_shader_parameter("part_offset", part_offset)
+	result.set_shader_parameter("wind", Vector2.ZERO)
+	return result
 
 func building_material() -> ShaderMaterial:
 	if building_shader_material == null:
@@ -5046,8 +5087,8 @@ func toggle_evening_lights() -> bool:
 func street_tree_canopy_xforms(i: int, rx: float, rz: float) -> Array[Transform3D]:
 	var s := street_tree_scales[i]
 	var base := Transform3D(Basis.from_euler(Vector3(rx, street_tree_yaws[i], rz)), street_tree_pivots[i])
-	var lower := base * Transform3D(Basis.from_scale(Vector3(1.0, 0.9, 1.0) * s), Vector3(0.0, 0.85 * s, 0.0))
-	var upper := base * Transform3D(Basis.from_scale(Vector3.ONE * (0.66 * s)), Vector3(0.28, 1.75, -0.18) * s)
+	var lower := base * Transform3D(Basis.from_scale(TREE_LOWER_SCALE * s), TREE_LOWER_OFFSET * s)
+	var upper := base * Transform3D(Basis.from_scale(TREE_UPPER_SCALE * s), TREE_UPPER_OFFSET * s)
 	return [lower, upper]
 
 ## Real street trees from the San Francisco Street Tree Inventory (DataSF tkzw-k3nq, PDDL 1.0),
@@ -5129,12 +5170,15 @@ func build_street_trees() -> void:
 		var xf := street_tree_canopy_xforms(i, 0.0, 0.0)
 		street_tree_lower_mm.set_instance_transform(i, xf[0])
 		street_tree_upper_mm.set_instance_transform(i, xf[1])
-	var canopy_mat := vertex_color_material()
-	for mm_item in [["StreetTreeTrunks", trunk_mm, tree_trunk_material], ["StreetTreeCanopyLower", street_tree_lower_mm, canopy_mat], ["StreetTreeCanopyUpper", street_tree_upper_mm, canopy_mat]]:
+	street_tree_canopy_materials.clear()
+	street_tree_canopy_materials.append(tree_canopy_material(TREE_LOWER_SCALE, TREE_LOWER_OFFSET))
+	street_tree_canopy_materials.append(tree_canopy_material(TREE_UPPER_SCALE, TREE_UPPER_OFFSET))
+	for mm_item in [["StreetTreeTrunks", trunk_mm, tree_trunk_material], ["StreetTreeCanopyLower", street_tree_lower_mm, street_tree_canopy_materials[0]], ["StreetTreeCanopyUpper", street_tree_upper_mm, street_tree_canopy_materials[1]]]:
 		var mmi := MultiMeshInstance3D.new()
 		mmi.name = String(mm_item[0])
 		mmi.multimesh = mm_item[1]
 		mmi.material_override = mm_item[2]
+		mmi.extra_cull_margin = 0.5 # The wind moves canopies on the graphics card, past the bounds Godot measured at rest.
 		trees_root.add_child(mmi)
 	add_child(trees_root)
 
@@ -5153,16 +5197,14 @@ func update_tree_sway(delta: float) -> void:
 			continue
 		var pph := float(p_i) * 2.1
 		pc.position = planter_canopy_base[p_i] + Vector3(sin(wind_clock * 1.2 + pph) * 0.06 * gust, 0.0, cos(wind_clock * 0.9 + pph) * 0.05 * gust)
-	if street_tree_lower_mm != null and street_tree_upper_mm != null:
-		for t_i in range(street_tree_points.size()):
-			var tph := float(t_i) * 0.83
-			var sway_rx := sin(wind_clock * 1.25 + tph) * 0.035 * gust
-			var sway_rz := sin(wind_clock * 0.9 + tph * 1.6) * 0.045 * gust
-			if t_i == 0:
-				street_tree_sway_sample = Vector2(sway_rx, sway_rz)
-			var xf := street_tree_canopy_xforms(t_i, sway_rx, sway_rz)
-			street_tree_lower_mm.set_instance_transform(t_i, xf[0])
-			street_tree_upper_mm.set_instance_transform(t_i, xf[1])
+	if not street_tree_canopy_materials.is_empty():
+		street_tree_sway_sample = street_tree_sway(0, wind_clock, gust)
+		for canopy_mat in street_tree_canopy_materials: canopy_mat.set_shader_parameter("wind", Vector2(wind_clock, gust))
+
+## The turn TREE_CANOPY_SHADER_CODE gives tree i, for checks: the graphics card works out its own.
+func street_tree_sway(i: int, clock: float, gust: float) -> Vector2:
+	var phase := float(i) * 0.83
+	return Vector2(sin(clock * 1.25 + phase) * 0.035 * gust, sin(clock * 0.9 + phase * 1.6) * 0.045 * gust)
 
 func nearest_street_point(pt: Vector2) -> Vector2:
 	var best := INF
