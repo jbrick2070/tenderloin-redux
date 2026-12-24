@@ -135,6 +135,7 @@ static func verify(suite: SceneTree, study: Node, full: String) -> void:
 		var restored := FileAccess.open(study.save_path,FileAccess.WRITE)
 		restored.store_string(original_file); restored.close()
 	else: DirAccess.remove_absolute(study.save_path)
+	study.stored_save_raw = study.read_save_json() # The file changed under the running game.
 	print("COMMUNITY_INVITATION_PASS:actual earning/2notesbranches/2layouts x6sizes/all5filmphases/Keep-reopen/Follow focus-only/quiet-manual-save/reset-load-import ",cases)
 
 static func signature(study: Node,manual := true) -> Array:

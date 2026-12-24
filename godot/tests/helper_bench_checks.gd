@@ -130,6 +130,7 @@ static func verify(suite: SceneTree,game: Node,full: String,formal := false) -> 
 	if had_test_save:
 		var file := FileAccess.open(game.save_path,FileAccess.WRITE); file.store_buffer(test_save); file.close()
 	else: DirAccess.remove_absolute(ProjectSettings.globalize_path(game.save_path))
+	game.stored_save_raw = game.read_save_json() # The file changed under the running game.
 	if is_instance_valid(caller_focus) and caller_focus.is_visible_in_tree(): caller_focus.grab_focus()
 	suite.require(motion_state(game)==caller_motion and JSON.stringify(game.build_save_envelope())==original,"helper component restores caller transient framing/player and exact saved progress")
 	suite.require(cases==22,"all 22 helper layout-size cases ran")

@@ -34,6 +34,9 @@ const SPEAKER_HALF_EXTENTS := Vector2(0.34, 0.28)
 const GODOT_SAVE_PATH := "user://godot_block_save_v1.json"
 const GODOT_TEST_SAVE_PATH := "user://godot_block_save_test_v1.json"
 const GODOT_WEB_STORAGE_KEY := "tenderloin-redux.godot.save.v1"
+const SAVE_ELSEWHERE := "newer progress in another tab"
+const SAVE_ELSEWHERE_RECEIPT := "Visit-only: newer progress in another tab. Please reload."
+const UNREAD_SAVE_NOTICE := "Your saved afternoon could not be read here, so this is a fresh start. The old save is kept as a backup in this browser."
 const BROWSER_WEB_STORAGE_KEY := "tenderloin-redux.save.v1"
 const BROWSER_SAVE_MAX_BYTES := 65536
 const BROWSER_FURNITURE_IDS: Array[String] = ["table", "seats", "speaker"]
@@ -452,6 +455,9 @@ var walk_building_bins: Dictionary = {}
 const WALK_BUILDING_BIN_M := 32.0
 const WALK_BUILDING_INDEX_CLEARANCE_M := 1.0
 const WALK_CELL_EXTRA_CLEARANCE_M := 0.15
+# A route is checked at points up to 0.45 m apart, so between two of them it may cross a limit by about half of that.
+const WALK_ROUTE_SLACK_M := 0.25
+const PROP_REACH_M := 6.0 # No step between two route cells that starts farther away can touch the easel or the speaker.
 var lidar_source: Dictionary = {}
 var lidar_roofs: Dictionary = {}
 var lidar_superseded: Dictionary = {}
@@ -564,6 +570,10 @@ var save_notice := ""
 var settings_save_failed := false
 var save_path := GODOT_SAVE_PATH
 var save_seq := 0
+# The shared save as this tab last read or wrote it: anything else in storage came from another tab or the 2D edition.
+var stored_save_raw := ""
+# A stored save this build could not read, until save_godot_state has put a copy of it aside.
+var unread_save_raw := ""
 var celeste_talk_count := 0
 var active_motif := "sun"
 var mural_palette := "garden"
@@ -7773,7 +7783,9 @@ func show_story_card(chapter: Dictionary, startup := false) -> void:
 	if story_card == null:
 		return
 	story_title_label.text = "Chapter %d · %s" % [int(chapter.num), String(chapter.title)]
+	var unread := startup and not unread_save_raw.is_empty()
 	story_body_label.text = String(chapter.intro)
+	if unread: story_body_label.text = UNREAD_SAVE_NOTICE + "\n\n" + story_body_label.text
 	story_body_label.scroll_to_line(0)
 	story_continue_btn.text = "Start Exploring" if startup else "Continue"
 	startup_story_pending = startup
@@ -7783,7 +7795,7 @@ func show_story_card(chapter: Dictionary, startup := false) -> void:
 	update_music_ui()
 	layout_story_card()
 	story_continue_btn.call_deferred("grab_focus")
-	announce_a11y_status(consume_chapter_announcement(chapter,startup))
+	announce_a11y_status((UNREAD_SAVE_NOTICE + " " if unread else "") + consume_chapter_announcement(chapter,startup))
 
 func consume_chapter_announcement(chapter: Dictionary,startup := false) -> String:
 	var chapter_announcement := "Chapter %d: %s. %s" % [int(chapter.num), String(chapter.title), String(chapter.intro)]
@@ -8185,6 +8197,17 @@ func is_point_in_speaker_footprint(pt: Vector2, clearance: float = PLAYER_RADIUS
 	var lz := absf(rel.dot(speaker_normal()))
 	return lx < (SPEAKER_HALF_EXTENTS.x + clearance) and lz < (SPEAKER_HALF_EXTENTS.y + clearance)
 
+## Whether a short straight step passes through the easel or the speaker: both are thinner than a route cell.
+func segment_crosses_prop(a: Vector2, b: Vector2) -> bool:
+	for prop in [[mural_xz(), mural_tangent(), mural_normal(), MURAL_HALF_EXTENTS], [speaker_xz(), speaker_tangent(), speaker_normal(), SPEAKER_HALF_EXTENTS]]:
+		var from: Vector2 = a - prop[0]
+		var to: Vector2 = b - prop[0]
+		var half: Vector2 = prop[3] + Vector2(PLAYER_RADIUS_M, PLAYER_RADIUS_M)
+		var box := AABB(Vector3(-half.x, -1.0, -half.y), Vector3(half.x * 2.0, 2.0, half.y * 2.0))
+		if box.intersects_segment(Vector3(from.dot(prop[1]), 0.0, from.dot(prop[2])), Vector3(to.dot(prop[1]), 0.0, to.dot(prop[2]))) != null:
+			return true
+	return false
+
 func material(color: Color) -> StandardMaterial3D:
 	var result := StandardMaterial3D.new()
 	result.albedo_color = color
@@ -8423,6 +8446,21 @@ func is_walkable_point(pt: Vector2, clearance: float = WALK_CLEARANCE_M) -> bool
 		return false
 	return true
 
+## Whether a step along a planned route may stand here: is_walkable_point's limits, each eased by WALK_ROUTE_SLACK_M.
+func is_route_point_open(pt: Vector2) -> bool:
+	if not walk_bounds.has_point(pt) or building_containing_point(pt) != "":
+		return false
+	var corridor := MAX_STREET_CORRIDOR_M + WALK_ROUTE_SLACK_M
+	if min_street_distance(pt, corridor) > corridor:
+		return false
+	if power_place != null and not power_place.admits(pt, WALK_ROUTE_SLACK_M):
+		return false
+	var body := PLAYER_RADIUS_M - WALK_ROUTE_SLACK_M
+	if is_point_in_mural_footprint(pt, body) or is_point_in_speaker_footprint(pt, body):
+		return false
+	var wall := WALK_CLEARANCE_M - WALK_ROUTE_SLACK_M
+	return min_wall_distance(pt, wall) >= wall
+
 func segment_walkable(a: Vector2, b: Vector2, clearance: float = WALK_CLEARANCE_M) -> bool:
 	var dist := a.distance_to(b)
 	if dist > 1.0:
@@ -8488,7 +8526,18 @@ func find_path(start_xz: Vector2, goal_xz: Vector2) -> Array[Vector2]:
 		Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1),
 		Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(-1, -1)
 	]
-	if not is_cell_passable.call(s_cell):
+	# The first leg is walked too: start at the nearest open cell in a clear straight line, or else at any open one.
+	var near_cells: Array[Vector2i] = [s_cell]
+	for d in dirs:
+		near_cells.append(s_cell + d)
+	near_cells.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return safe_start.distance_squared_to(cell_to_world.call(a)) < safe_start.distance_squared_to(cell_to_world.call(b)))
+	var start_found := false
+	for cell in near_cells:
+		if is_cell_passable.call(cell) and segment_walkable(safe_start, cell_to_world.call(cell)):
+			s_cell = cell
+			start_found = true
+			break
+	if not start_found and not is_cell_passable.call(s_cell):
 		for d in dirs:
 			if is_cell_passable.call(s_cell + d):
 				s_cell = s_cell + d
@@ -8505,6 +8554,8 @@ func find_path(start_xz: Vector2, goal_xz: Vector2) -> Array[Vector2]:
 	var closed_set: Dictionary = {}
 	var g_score: Dictionary = {s_cell: 0.0}
 	var parent: Dictionary = {s_cell: null}
+	var easel_at := mural_xz()
+	var speaker_at := speaker_xz()
 	var found := false
 	var reached_cell := s_cell
 	var expanded := 0
@@ -8530,6 +8581,8 @@ func find_path(start_xz: Vector2, goal_xz: Vector2) -> Array[Vector2]:
 			found = true
 			break
 		var cur_g := float(g_score.get(cur, 0.0))
+		var cur_xz := Vector2(cur) * step
+		var near_prop := cur_xz.distance_squared_to(easel_at) < PROP_REACH_M * PROP_REACH_M or cur_xz.distance_squared_to(speaker_at) < PROP_REACH_M * PROP_REACH_M
 		for d in dirs:
 			var nxt: Vector2i = cur + d
 			if closed_set.has(nxt) or not is_cell_passable.call(nxt):
@@ -8539,6 +8592,8 @@ func find_path(start_xz: Vector2, goal_xz: Vector2) -> Array[Vector2]:
 				if not is_cell_passable.call(Vector2i(cur.x + d.x, cur.y)) or not is_cell_passable.call(Vector2i(cur.x, cur.y + d.y)):
 					continue
 				step_cost = 1.41421356
+			if near_prop and segment_crosses_prop(cur_xz, cell_to_world.call(nxt)):
+				continue
 			var tentative_g := cur_g + step_cost
 			if not g_score.has(nxt) or tentative_g < float(g_score[nxt]):
 				parent[nxt] = cur
@@ -8558,7 +8613,7 @@ func find_path(start_xz: Vector2, goal_xz: Vector2) -> Array[Vector2]:
 	while cursor != null:
 		raw.push_front(cell_to_world.call(cursor))
 		cursor = parent[cursor]
-	raw[0] = safe_start
+	raw.push_front(safe_start)
 	var corners: Array[Vector2] = [raw[0]]
 	var corner_raw_idx: Array[int] = [0]
 	for i in range(1, raw.size() - 1):
@@ -8664,7 +8719,8 @@ func walk_step(input_dir: Vector2, delta: float, magnitude: float = 1.0) -> bool
 	for _s in range(steps):
 		var cur := player_xz()
 		var desired := cur + dir * step_len
-		if is_walkable_point(desired):
+		# A route stopped within its slack must still leave on foot.
+		if is_walkable_point(desired) or (is_route_point_open(desired) and not is_walkable_point(cur)):
 			player.position = Vector3(desired.x, 0.0, desired.y)
 			moved = true
 			continue
@@ -11084,6 +11140,24 @@ func write_save_json(key: String, path: String, raw: String) -> bool:
 	file.close()
 	return wrote
 
+## The shared save as stored now, "" when absent; a suffix names a set-aside copy (keep_unread_save).
+func read_save_json(suffix: String = "") -> String:
+	if OS.has_feature("web"):
+		var value: Variant = JavaScriptBridge.eval("try { window.localStorage.getItem(%s) || ''; } catch (_e) { ''; }" % JSON.stringify(GODOT_WEB_STORAGE_KEY + suffix), true)
+		return String(value) if value is String else ""
+	return FileAccess.get_file_as_string(save_path + suffix) if FileAccess.file_exists(save_path + suffix) else ""
+
+## Copies an unreadable stored save aside before the first write over it. An earlier copy is never replaced.
+func keep_unread_save() -> bool:
+	for suffix in [".unread", ".unread2", ".unread3"]:
+		var kept := read_save_json(suffix)
+		if kept.is_empty() and write_save_json(GODOT_WEB_STORAGE_KEY + suffix, save_path + suffix, unread_save_raw):
+			kept = read_save_json(suffix)
+		if kept == unread_save_raw:
+			unread_save_raw = ""
+			return true
+	return false
+
 func save_godot_settings() -> bool:
 	var env := {"schema": "tenderloin-redux.godot.settings.v1", "version": 1, "neighborhood_voices": voices_enabled, "reward_sounds": reward_sounds_enabled}
 	if street_view != null:
@@ -12974,6 +13048,7 @@ func save_budget_kind(next: Dictionary) -> int:
 
 func save_receipt(reason: String = "") -> String:
 	if reason.is_empty(): reason = save_notice
+	if reason == SAVE_ELSEWHERE: return SAVE_ELSEWHERE_RECEIPT
 	return "Saved to Godot storage." if reason.is_empty() else "Visit-only: %s; reload may lose changes." % reason
 
 func persistence_text(body: String) -> String:
@@ -12987,10 +13062,14 @@ func save_godot_state() -> bool:
 	var raw_json := JSON.stringify(next)
 	save_notice = "save full"
 	var wrote := false
-	if raw_json.to_utf8_buffer().size() <= SAVE_BUDGET_MAX_BYTES:
+	var stored := read_save_json()
+	if stored != stored_save_raw and not stored.strip_edges().is_empty():
+		save_notice = SAVE_ELSEWHERE # Never write an older tab's progress over a newer save.
+	elif raw_json.to_utf8_buffer().size() <= SAVE_BUDGET_MAX_BYTES:
 		save_notice = "storage unavailable"
-		wrote = write_save_json(GODOT_WEB_STORAGE_KEY, save_path, raw_json)
+		wrote = (unread_save_raw.is_empty() or keep_unread_save()) and write_save_json(GODOT_WEB_STORAGE_KEY, save_path, raw_json)
 		if wrote:
+			stored_save_raw = raw_json
 			save_seq += 1
 			save_notice = ""
 	update_objective_ui()
@@ -13548,6 +13627,9 @@ func apply_save_envelope(raw_json: String) -> bool:
 		reset_mural_state_to_defaults("recovered")
 		return false
 	var env: Dictionary = parsed
+	# String() of a null, a number or a list is a script error, which would end the load half way.
+	for key in ["schema", "mural_palette", "active_motif"]:
+		if env.has(key) and not env[key] is String: env[key] = ""
 	if String(env.get("schema", "")) != "tenderloin-redux.godot.save":
 		reset_mural_state_to_defaults("recovered")
 		return false
@@ -14255,19 +14337,21 @@ func import_browser_save_from_web_storage() -> bool:
 	return import_browser_save_json(raw_str)
 
 func load_godot_state() -> bool:
-	var raw := ""
-	if OS.has_feature("web"):
-		var value: Variant = JavaScriptBridge.eval("try { window.localStorage.getItem('%s') || ''; } catch (_e) { ''; }" % GODOT_WEB_STORAGE_KEY, true)
-		if value is String: raw = String(value)
-	elif FileAccess.file_exists(save_path):
-		raw = FileAccess.get_file_as_string(save_path)
+	var raw := read_save_json()
+	stored_save_raw = raw
+	unread_save_raw = ""
 	if raw.strip_edges().is_empty():
 		reset_mural_state_to_defaults("fresh")
 		return false
-	return apply_save_envelope(raw)
+	if apply_save_envelope(raw):
+		return true
+	unread_save_raw = raw
+	return false
 
 func clear_godot_save() -> void:
 	save_seq = 0
+	stored_save_raw = ""
+	unread_save_raw = ""
 	if FileAccess.file_exists(save_path):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
 	if OS.has_feature("web"):
@@ -14312,7 +14396,7 @@ func advance_walk(delta: float) -> bool:
 			continue
 		var step := minf(remaining, minf(d, 0.20))
 		var nxt := cur + to_wp.normalized() * step
-		if not is_walkable_point(nxt):
+		if not is_route_point_open(nxt):
 			if not replanned:
 				replanned = true
 				current_path = find_path(cur, goal_xz)
@@ -14365,7 +14449,8 @@ func advance_walk(delta: float) -> bool:
 			var retry := find_path(player_xz(), goal_xz)
 			if retry.size() > 1 and retry[0].distance_to(player_xz()) < 0.20:
 				retry.remove_at(0)
-			if not retry.is_empty() and retry.back().distance_to(goal_xz) <= ARRIVAL_DISTANCE_M:
+			# A retry that cannot take its first step would be planned again on every tick, and never end.
+			if not retry.is_empty() and retry.back().distance_to(goal_xz) <= ARRIVAL_DISTANCE_M and is_route_point_open(player_xz().move_toward(retry[0], 0.20)):
 				current_path = retry
 				update_route_ribbon(true)
 			else:

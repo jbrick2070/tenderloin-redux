@@ -3338,6 +3338,7 @@ func run() -> void:
 	await verify_map_pinch(study,saved_m4_json)
 	await verify_phone_disclosure(study,initial_start_save,saved_m4_json)
 	await preload("res://tests/persistence_checks.gd").verify(self,study,saved_m4_json,true)
+	await preload("res://tests/save_and_walk_checks.gd").verify(self,study,saved_m4_json,true)
 	study.clear_godot_save()
 	study.clear_godot_settings()
 	var legacy_settings := FileAccess.open(study.settings_path, FileAccess.WRITE)

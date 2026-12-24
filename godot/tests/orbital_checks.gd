@@ -137,6 +137,7 @@ static func verify(suite: SceneTree,game: Node,full: String,formal := false) -> 
 	if had_save:
 		var file := FileAccess.open(game.save_path,FileAccess.WRITE); file.store_buffer(saved); file.close()
 	else: DirAccess.remove_absolute(ProjectSettings.globalize_path(game.save_path))
+	game.stored_save_raw = game.read_save_json() # The file changed under the running game.
 	if is_instance_valid(focus) and focus.is_visible_in_tree(): focus.grab_focus()
 	suite.require(JSON.stringify(game.build_save_envelope())==original and MOTION.motion_state(game)==motion,"orbital restores caller motion/progress")
 	suite.require(cases==22,"orbital22layout-size journeys executed")

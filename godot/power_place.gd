@@ -92,8 +92,8 @@ func eddy_distance(pt: Vector2) -> float:
 		distance=minf(distance,game.dist_to_segment_2d(pt,Vector2(a[0],a[1]),Vector2(b[0],b[1])))
 	return distance
 
-func admits(pt: Vector2) -> bool:
-	return not loaded or legacy_bounds.has_point(pt) or eddy_distance(pt)<=game.MAX_STREET_CORRIDOR_M
+func admits(pt: Vector2, slack := 0.0) -> bool:
+	return not loaded or legacy_bounds.grow(slack).has_point(pt) or eddy_distance(pt)<=game.MAX_STREET_CORRIDOR_M+slack
 
 func map_point(xz: Array) -> Vector2:
 	# Uniform metric scale, north up; the same projection used in the 3D world.

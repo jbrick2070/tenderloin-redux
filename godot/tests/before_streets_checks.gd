@@ -212,6 +212,7 @@ static func verify(suite: SceneTree,game: Node,formal := false) -> void:
 	if had_test_file:
 		var file := FileAccess.open(game.save_path,FileAccess.WRITE); file.store_buffer(test_bytes); file.close()
 	else: DirAccess.remove_absolute(ProjectSettings.globalize_path(game.save_path))
+	game.stored_save_raw = game.read_save_json() # The file changed under the running game.
 	if is_instance_valid(focus) and focus.is_visible_in_tree(): focus.grab_focus()
 	opening.held_on_exit.assign(original_held_on_exit)
 	suite.require(game.player.position==original_player_position and game.current_path==original_path,"opening movement checks restore caller position and route")

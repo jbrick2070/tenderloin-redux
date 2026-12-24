@@ -201,6 +201,7 @@ static func verify(suite: SceneTree, study: Node, full: String, formal := false)
 		var restored := FileAccess.open(study.save_path,FileAccess.WRITE)
 		restored.store_string(original_file); restored.close()
 	else: DirAccess.remove_absolute(study.save_path)
+	study.stored_save_raw = study.read_save_json() # The file changed under the running game.
 	print("HOSTED_AFTERNOON_PASS:"+("FORMAL" if formal else "PRIVATE")+" isolated-prefix/real-Z-or-Hang-fourth/2orders/2layouts x6sizes/4copies/read-only/Keep-reopen/4civicphases/focus-only/F6future/defensive-notices/malformed-reset/caller-restored ",cases)
 
 static func value(draft: Dictionary,id: String) -> Variant:
