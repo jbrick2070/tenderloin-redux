@@ -1,6 +1,24 @@
 # Build status
 
-## Current: five review fixes, on a branch, not deployed - December 24, 2026 UTC
+## Current: speed and safety sprint, on the same branch, not deployed - December 24, 2026 UTC
+
+Six small stories after the review fixes below, one commit each, on `claude/charming-heisenberg-v8y6gr`. The look and the play stay the same. Times are from the test machine, without a graphics card.
+
+| Story | Before | After |
+|---|---|---|
+| Walking with held keys: one step no longer lays out panels that are already hidden | about 4 ms a step | about 0.15 ms |
+| Round props: `godot/round_mesh.gd` gives them 14 to 32 segments, not Godot's 64 | 1.39 million triangles in the scene | 0.5 million |
+| Street trees: the canopy shader adds the wind; the script sends only the clock and the gust | about 345 microseconds a frame | about 9 |
+| Scene labels: the order is kept, far labels are only hidden, line of sight is asked last | 300 to 710 microseconds a frame | 40 to 160 |
+
+- **Three texts, in both editions.** "Step 1 of5" is "Step 1 of 5", "1 taps" is "1 tap", and the reward note names an activity by its title, not its id.
+- **Tests run on a pull request.** `.github/workflows/test.yml` runs the Node tests, the Godot suite and the web export with its 2 MiB limit. It can only read the repository and publishes nothing.
+
+Evidence: the full native 4.7.2 suite and the Node tests (843 of 843). Held-key steps end with every control and the camera in the same place in 20 situations at four screen sizes; every label matches in 46 places and views; pictures of the trees match at rest and in the wind; eleven before-and-after views differ only by single pixels on round outlines. New checks fail on the old code. `index.pck` is 1,546,364 bytes.
+
+Open: not tried on a real phone or a Mac, so the gain there is not measured.
+
+## Five review fixes, on a branch, not deployed - December 24, 2026 UTC
 
 A full review of the repository found these, and the creator asked for the first five to be fixed. They are on `claude/charming-heisenberg-v8y6gr`, for review; merging to main without `[skip ci]` publishes them.
 
