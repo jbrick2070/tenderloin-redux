@@ -4,6 +4,7 @@ var game: Node
 var kits: Dictionary = {}
 var chapter_completion_notice := ""
 var confirmed_owner := ""
+const ROUND := preload("res://round_mesh.gd")
 const REPLIES := {
 	"table":"The table is checked back in. I'll leave it set for another afternoon; the carrying bag and straps are packed. Thanks for helping.",
 	"paint-case":"Paint case back, and still plenty for next time. Keep our mural up a little longer; I like what we made.",
@@ -30,7 +31,7 @@ func setup(owner_game: Node) -> void:
 			for i in range(3):
 				var cap := MeshInstance3D.new()
 				cap.name="PaintSwatch%d"%i
-				var cylinder := CylinderMesh.new()
+				var cylinder := ROUND.cylinder()
 				cylinder.top_radius=0.025
 				cylinder.bottom_radius=0.025
 				cylinder.height=0.008

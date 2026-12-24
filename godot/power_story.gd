@@ -1,5 +1,6 @@
 extends Control
 ## An original, visit-only gathering-light adventure. Never a real utility map.
+const ROUND := preload("res://round_mesh.gd")
 const NAMES := ["Welcome lights", "Art lights", "Rhythm lights"]
 const VOICES := ["Bea", "Celeste", "Rook"]
 const CLUES := [
@@ -156,7 +157,7 @@ func setup(owner_game: Node) -> void:
 			body.material_override=game.material(Color("4f7076"))
 			kit.add_child(body)
 			var lamp := MeshInstance3D.new()
-			var disk := SphereMesh.new()
+			var disk := ROUND.sphere()
 			disk.radius=0.085
 			disk.height=0.17
 			lamp.mesh=disk
@@ -182,7 +183,7 @@ func setup(owner_game: Node) -> void:
 		body.material_override=game.material(Color("407b83"))
 		site_kit.add_child(body)
 	site_lamp=MeshInstance3D.new()
-	var globe := SphereMesh.new()
+	var globe := ROUND.sphere()
 	globe.radius=0.25
 	globe.height=0.5
 	site_lamp.mesh=globe

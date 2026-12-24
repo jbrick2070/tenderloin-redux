@@ -31,6 +31,7 @@ var crew: Array[Node3D] = []
 var decorations: Array[Node3D] = []
 var player_costume: Node3D
 var textures: Dictionary = {}
+const ROUND := preload("res://round_mesh.gd")
 const LENGTH := 36.0
 const GAP := 4.0
 const CLEARANCE := 0.85
@@ -205,7 +206,7 @@ func build_costumes() -> void:
 		part(node,"LanternHandle",Vector3(0.34,1.05,0.25),Vector3(0.025,0.18,0.025),Color("604d61"))
 		if lantern==0:
 			var disk := MeshInstance3D.new()
-			var ball := SphereMesh.new()
+			var ball := ROUND.sphere()
 			ball.radius=0.065; ball.height=0.13
 			disk.mesh=ball; disk.scale.z=0.15
 			disk.position=Vector3(0.34,0.82,0.34)

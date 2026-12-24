@@ -7,6 +7,7 @@ extends Node3D
 ## Rook's soundcheck + procedural/local music, opening-block completion, M1 keepsake photo &
 ## loan returns, M3 second-afternoon programme planning & hosting, and browser-save adapter.
 
+const ROUND := preload("res://round_mesh.gd")
 const WALK_SPEED_M_PER_S := 4.8
 const WALK_CORRIDOR_SPEED_M_PER_S := 24.0
 const PLAYER_HEIGHT_M := 1.72
@@ -2386,7 +2387,7 @@ func build_west_intersections() -> void:
 		root_n.name = "WestIntersection_%s" % int_id
 		root_n.position = Vector3(float(pt[0]), 0.0, float(pt[1]))
 		var ring_inst := MeshInstance3D.new()
-		var cyl := CylinderMesh.new()
+		var cyl := ROUND.cylinder(ROUND.DISC)
 		cyl.top_radius = 1.65
 		cyl.bottom_radius = 1.65
 		cyl.height = 0.03
@@ -2426,7 +2427,7 @@ func build_history_stops() -> void:
 		s_node.name = "HistoryStop_%s" % stop_id
 		s_node.position = Vector3(float(pt[0]), 0.0, float(pt[1]))
 		var ring_inst := MeshInstance3D.new()
-		var cyl := CylinderMesh.new()
+		var cyl := ROUND.cylinder(ROUND.DISC)
 		cyl.top_radius = 0.78
 		cyl.bottom_radius = 0.78
 		cyl.height = 0.04
@@ -2451,7 +2452,7 @@ func build_history_stops() -> void:
 		s_node.add_child(plaque_inst)
 		var beacon := MeshInstance3D.new()
 		beacon.name = "HistoryBeacon"
-		var b_cyl := CylinderMesh.new()
+		var b_cyl := ROUND.cylinder()
 		b_cyl.top_radius = 0.22
 		b_cyl.bottom_radius = 0.22
 		b_cyl.height = 0.28
@@ -2499,7 +2500,7 @@ func attach_neighbor_signature_prop(n_node: Node3D, n_id: String) -> void:
 				leg.material_override = material(Color("496557"))
 				prop.add_child(leg)
 				var wheel := MeshInstance3D.new()
-				var w_cyl := CylinderMesh.new()
+				var w_cyl := ROUND.cylinder()
 				w_cyl.top_radius = 0.08
 				w_cyl.bottom_radius = 0.08
 				w_cyl.height = 0.04
@@ -2553,7 +2554,7 @@ func attach_neighbor_signature_prop(n_node: Node3D, n_id: String) -> void:
 		"rook":
 			# Sunburst archtop guitar slung at Rook's side
 			var body_m := MeshInstance3D.new()
-			var body_cyl := CylinderMesh.new()
+			var body_cyl := ROUND.cylinder(ROUND.DISC)
 			body_cyl.top_radius = 0.19
 			body_cyl.bottom_radius = 0.19
 			body_cyl.height = 0.07
@@ -2574,7 +2575,7 @@ func attach_neighbor_signature_prop(n_node: Node3D, n_id: String) -> void:
 			# Golden studio headphones (#dfc57f) matching public/keepsake.js + field notebook
 			for ear_x in [-0.20, 0.20]:
 				var cup := MeshInstance3D.new()
-				var cup_cyl := CylinderMesh.new()
+				var cup_cyl := ROUND.cylinder()
 				cup_cyl.top_radius = 0.06
 				cup_cyl.bottom_radius = 0.06
 				cup_cyl.height = 0.04
@@ -2620,7 +2621,7 @@ func attach_neighbor_signature_prop(n_node: Node3D, n_id: String) -> void:
 			crate.material_override = material(Color("a9784d"))
 			prop.add_child(crate)
 			var thermos := MeshInstance3D.new()
-			var t_cyl := CylinderMesh.new()
+			var t_cyl := ROUND.cylinder()
 			t_cyl.top_radius = 0.07
 			t_cyl.bottom_radius = 0.07
 			t_cyl.height = 0.22
@@ -2716,7 +2717,7 @@ func build_mural_board() -> void:
 	board_body.add_child(board_col)
 	mural_node.add_child(board_body)
 	var base_ring := MeshInstance3D.new()
-	var ring_mesh := CylinderMesh.new()
+	var ring_mesh := ROUND.cylinder(ROUND.DISC)
 	ring_mesh.top_radius = 0.85
 	ring_mesh.bottom_radius = 0.85
 	ring_mesh.height = 0.04
@@ -2759,7 +2760,7 @@ func build_mural_board() -> void:
 	var sun_node := Node3D.new()
 	sun_node.name = "MotifSun"
 	var sun_disc := MeshInstance3D.new()
-	var disc_mesh := CylinderMesh.new()
+	var disc_mesh := ROUND.cylinder(ROUND.DISC)
 	disc_mesh.top_radius = 0.22
 	disc_mesh.bottom_radius = 0.22
 	disc_mesh.height = 0.08
@@ -2846,7 +2847,7 @@ func build_rook_speaker() -> void:
 	spk_body.add_child(spk_col)
 	speaker_node.add_child(spk_body)
 	var base_ring := MeshInstance3D.new()
-	var ring_mesh := CylinderMesh.new()
+	var ring_mesh := ROUND.cylinder(ROUND.DISC)
 	ring_mesh.top_radius = 0.50
 	ring_mesh.bottom_radius = 0.50
 	ring_mesh.height = 0.04
@@ -2864,7 +2865,7 @@ func build_rook_speaker() -> void:
 	speaker_node.add_child(cabinet)
 	speaker_cone_mesh = MeshInstance3D.new()
 	speaker_cone_mesh.name = "SpeakerCone"
-	var cone_cyl := CylinderMesh.new()
+	var cone_cyl := ROUND.cylinder(ROUND.DISC)
 	cone_cyl.top_radius = 0.21
 	cone_cyl.bottom_radius = 0.21
 	cone_cyl.height = 0.06
@@ -2962,7 +2963,7 @@ func build_block_banner() -> void:
 	for i in range(3):
 		var lantern := MeshInstance3D.new()
 		lantern.name = "GatheringLantern%d" % i
-		var cyl := CylinderMesh.new()
+		var cyl := ROUND.cylinder()
 		cyl.top_radius = 0.16
 		cyl.bottom_radius = 0.16
 		cyl.height = 0.24
@@ -2997,7 +2998,7 @@ func build_block_banner() -> void:
 		var g_id := PHOTO_GUESTS[g_idx]
 		var pip := MeshInstance3D.new()
 		pip.name = "KeepsakeGuestPip_%s" % g_id
-		var pip_cyl := CylinderMesh.new()
+		var pip_cyl := ROUND.cylinder()
 		pip_cyl.top_radius = 0.07
 		pip_cyl.bottom_radius = 0.07
 		pip_cyl.height = 0.14
@@ -3096,7 +3097,7 @@ func build_block_banner() -> void:
 	for c_i in range(circle_offsets.size()):
 		var c_stool := MeshInstance3D.new()
 		c_stool.name = "CivicCircleStool%d" % c_i
-		var c_cyl := CylinderMesh.new()
+		var c_cyl := ROUND.cylinder()
 		c_cyl.top_radius = 0.20
 		c_cyl.bottom_radius = 0.18
 		c_cyl.height = 0.48
@@ -3125,7 +3126,7 @@ func build_block_banner() -> void:
 	for d_i in range(2):
 		var d_stool := MeshInstance3D.new()
 		d_stool.name = "CivicDropinStool%d" % d_i
-		var d_cyl := CylinderMesh.new()
+		var d_cyl := ROUND.cylinder()
 		d_cyl.top_radius = 0.20
 		d_cyl.bottom_radius = 0.18
 		d_cyl.height = 0.48
@@ -3137,7 +3138,7 @@ func build_block_banner() -> void:
 
 	civic_done_beacon = MeshInstance3D.new()
 	civic_done_beacon.name = "CivicDoneBeacon"
-	var cb_sphere := SphereMesh.new()
+	var cb_sphere := ROUND.sphere()
 	cb_sphere.radius = 0.16
 	cb_sphere.height = 0.32
 	civic_done_beacon.mesh = cb_sphere
@@ -3179,7 +3180,7 @@ func build_block_banner() -> void:
 	for s_i in range(FILM_SHOTS.size()):
 		var f_pip := MeshInstance3D.new()
 		f_pip.name = "FilmShotPip%d" % s_i
-		var f_pip_cyl := CylinderMesh.new()
+		var f_pip_cyl := ROUND.cylinder()
 		f_pip_cyl.top_radius = 0.07
 		f_pip_cyl.bottom_radius = 0.07
 		f_pip_cyl.height = 0.14
@@ -3469,7 +3470,7 @@ func make_person_node(node_name: String, coat: Color, skin: Color, hair: Color, 
 	root_node.set_meta("total_height", total_height)
 	var ring := MeshInstance3D.new()
 	ring.name = "GroundRing"
-	var ring_mesh := CylinderMesh.new()
+	var ring_mesh := ROUND.cylinder(ROUND.DISC)
 	ring_mesh.top_radius = 0.65 if is_player else 0.55
 	ring_mesh.bottom_radius = ring_mesh.top_radius
 	ring_mesh.height = 0.04
@@ -3484,7 +3485,7 @@ func make_person_node(node_name: String, coat: Color, skin: Color, hair: Color, 
 		var is_left_leg: bool = leg_side < 0.0
 		var shoe := MeshInstance3D.new()
 		shoe.name = "LeftShoe" if is_left_leg else "RightShoe"
-		var shoe_cyl := CylinderMesh.new()
+		var shoe_cyl := ROUND.cylinder()
 		shoe_cyl.top_radius = 0.075
 		shoe_cyl.bottom_radius = 0.085
 		shoe_cyl.height = shoe_h
@@ -3494,7 +3495,7 @@ func make_person_node(node_name: String, coat: Color, skin: Color, hair: Color, 
 		root_node.add_child(shoe)
 		var leg := MeshInstance3D.new()
 		leg.name = "LeftLeg" if is_left_leg else "RightLeg"
-		var leg_cyl := CylinderMesh.new()
+		var leg_cyl := ROUND.cylinder()
 		leg_cyl.top_radius = 0.082
 		leg_cyl.bottom_radius = 0.068
 		leg_cyl.height = leg_h
@@ -3505,7 +3506,7 @@ func make_person_node(node_name: String, coat: Color, skin: Color, hair: Color, 
 	# Tapered rounded jacket/coat torso
 	var torso := MeshInstance3D.new()
 	torso.name = "Torso"
-	var torso_cyl := CylinderMesh.new()
+	var torso_cyl := ROUND.cylinder()
 	var torso_h := total_height * 0.36
 	torso_cyl.top_radius = 0.21
 	torso_cyl.bottom_radius = 0.175
@@ -3517,7 +3518,7 @@ func make_person_node(node_name: String, coat: Color, skin: Color, hair: Color, 
 	# Rounded collar / scarf ring
 	var collar := MeshInstance3D.new()
 	collar.name = "Collar"
-	var collar_cyl := CylinderMesh.new()
+	var collar_cyl := ROUND.cylinder()
 	var collar_h := total_height * 0.05
 	collar_cyl.top_radius = 0.165
 	collar_cyl.bottom_radius = 0.195
@@ -3532,7 +3533,7 @@ func make_person_node(node_name: String, coat: Color, skin: Color, hair: Color, 
 		var is_left_arm: bool = arm_side < 0.0
 		var arm := MeshInstance3D.new()
 		arm.name = "LeftArm" if is_left_arm else "RightArm"
-		var arm_cyl := CylinderMesh.new()
+		var arm_cyl := ROUND.cylinder()
 		arm_cyl.top_radius = 0.062
 		arm_cyl.bottom_radius = 0.052
 		arm_cyl.height = arm_h
@@ -3543,7 +3544,7 @@ func make_person_node(node_name: String, coat: Color, skin: Color, hair: Color, 
 		root_node.add_child(arm)
 		var hand := MeshInstance3D.new()
 		hand.name = "LeftHand" if is_left_arm else "RightHand"
-		var hand_sph := SphereMesh.new()
+		var hand_sph := ROUND.sphere()
 		hand_sph.radius = hand_r
 		hand_sph.height = hand_r * 2.0
 		hand.mesh = hand_sph
@@ -3553,7 +3554,7 @@ func make_person_node(node_name: String, coat: Color, skin: Color, hair: Color, 
 	# Smooth rounded head (SphereMesh)
 	var head := MeshInstance3D.new()
 	head.name = "Head"
-	var head_sph := SphereMesh.new()
+	var head_sph := ROUND.sphere()
 	var head_h := total_height * 0.165
 	head_sph.radius = head_h * 0.52
 	head_sph.height = head_h
@@ -3567,7 +3568,7 @@ func make_person_node(node_name: String, coat: Color, skin: Color, hair: Color, 
 	face_node.name = "FaceFeatures"
 	for eye_x in [-0.052, 0.052]:
 		var eye := MeshInstance3D.new()
-		var eye_sph := SphereMesh.new()
+		var eye_sph := ROUND.sphere()
 		eye_sph.radius = 0.022
 		eye_sph.height = 0.044
 		eye.mesh = eye_sph
@@ -3578,7 +3579,7 @@ func make_person_node(node_name: String, coat: Color, skin: Color, hair: Color, 
 	# Sculpted rounded hair dome / cap reaching exact total_height
 	var cap := MeshInstance3D.new()
 	cap.name = "HairCap"
-	var cap_sph := SphereMesh.new()
+	var cap_sph := ROUND.sphere()
 	var cap_h := total_height - (legs_top + torso_h + head_h * 0.62)
 	cap_sph.radius = head_h * 0.56
 	cap_sph.height = cap_h
@@ -3984,7 +3985,7 @@ func build_street_life_decor() -> void:
 	var bulb_cols: Array[Color] = [Color("ffe394"), Color("ee835c"), Color("5fd4ba"), Color("f8cc58"), Color("ffe394")]
 	for b_i in range(bulb_cols.size()):
 		var bulb := MeshInstance3D.new()
-		var b_sphere := SphereMesh.new()
+		var b_sphere := ROUND.sphere()
 		b_sphere.radius = 0.13
 		b_sphere.height = 0.26
 		bulb.mesh = b_sphere
@@ -4018,7 +4019,7 @@ func build_street_life_decor() -> void:
 	var drummer := make_person_node("ConcertDrummer", Color("d49b4b"), Color("6e4730"), Color("1e2224"), 1.66, false)
 	drummer.position = Vector3(1.35, 0.26, -0.25)
 	var drum_shell := MeshInstance3D.new()
-	var ds_cyl := CylinderMesh.new()
+	var ds_cyl := ROUND.cylinder(ROUND.DISC)
 	ds_cyl.top_radius = 0.28
 	ds_cyl.bottom_radius = 0.28
 	ds_cyl.height = 0.36
@@ -4027,7 +4028,7 @@ func build_street_life_decor() -> void:
 	drum_shell.material_override = material(Color("d96b43"))
 	drummer.add_child(drum_shell)
 	var cymbal := MeshInstance3D.new()
-	var cym_cyl := CylinderMesh.new()
+	var cym_cyl := ROUND.cylinder(ROUND.DISC)
 	cym_cyl.top_radius = 0.24
 	cym_cyl.bottom_radius = 0.24
 	cym_cyl.height = 0.03
@@ -4066,7 +4067,7 @@ func build_street_life_decor() -> void:
 		lamp.name = "StreetLamp_%d" % l_idx
 		lamp.position = lamp_coords[l_idx]
 		var pole := MeshInstance3D.new()
-		var pole_cyl := CylinderMesh.new()
+		var pole_cyl := ROUND.cylinder()
 		pole_cyl.top_radius = 0.06
 		pole_cyl.bottom_radius = 0.09
 		pole_cyl.height = 3.4
@@ -4075,7 +4076,7 @@ func build_street_life_decor() -> void:
 		pole.material_override = material(Color("384649"))
 		lamp.add_child(pole)
 		var globe := MeshInstance3D.new()
-		var g_sphere := SphereMesh.new()
+		var g_sphere := ROUND.sphere()
 		g_sphere.radius = 0.22
 		g_sphere.height = 0.44
 		globe.mesh = g_sphere
@@ -4104,7 +4105,7 @@ func build_street_life_decor() -> void:
 		box_inst.material_override = material(Color("6d4f38"))
 		planter.add_child(box_inst)
 		var trunk := MeshInstance3D.new()
-		var t_cyl := CylinderMesh.new()
+		var t_cyl := ROUND.cylinder()
 		t_cyl.top_radius = 0.08
 		t_cyl.bottom_radius = 0.11
 		t_cyl.height = 1.35
@@ -4114,7 +4115,7 @@ func build_street_life_decor() -> void:
 		planter.add_child(trunk)
 		var canopy := MeshInstance3D.new()
 		canopy.name = "Canopy"
-		var c_sphere := SphereMesh.new()
+		var c_sphere := ROUND.sphere()
 		c_sphere.radius = 0.78
 		c_sphere.height = 1.42
 		canopy.mesh = c_sphere
@@ -4142,7 +4143,7 @@ func build_street_life_decor() -> void:
 	turk_awning.add_child(canopy_frame)
 	for post_x in [-2.85, 2.85]:
 		var post := MeshInstance3D.new()
-		var p_cyl := CylinderMesh.new()
+		var p_cyl := ROUND.cylinder()
 		p_cyl.top_radius = 0.06
 		p_cyl.bottom_radius = 0.07
 		p_cyl.height = 3.5
@@ -4213,7 +4214,7 @@ func build_street_life_decor() -> void:
 	balcony.material_override = mural_material(Color("2b3648"))
 	leav_node.add_child(balcony)
 	var turntable_lamp := MeshInstance3D.new()
-	var tl_cyl := CylinderMesh.new()
+	var tl_cyl := ROUND.cylinder(ROUND.DISC)
 	tl_cyl.top_radius = 0.36
 	tl_cyl.bottom_radius = 0.24
 	tl_cyl.height = 0.45
@@ -4278,7 +4279,7 @@ func build_street_life_decor() -> void:
 	for r_idx in range(3):
 		var ring_mesh := MeshInstance3D.new()
 		ring_mesh.name = "PortalRing_%d" % r_idx
-		var cyl := CylinderMesh.new()
+		var cyl := ROUND.cylinder(ROUND.DISC)
 		cyl.top_radius = ring_radii[r_idx]
 		cyl.bottom_radius = ring_radii[r_idx]
 		cyl.height = 0.12 + float(r_idx) * 0.04
@@ -4290,7 +4291,7 @@ func build_street_life_decor() -> void:
 		portal_ring_meshes.append(ring_mesh)
 	portal_lens_mesh = MeshInstance3D.new()
 	portal_lens_mesh.name = "PortalLens"
-	var lens_cyl := CylinderMesh.new()
+	var lens_cyl := ROUND.cylinder(ROUND.DISC)
 	lens_cyl.top_radius = 0.72
 	lens_cyl.bottom_radius = 0.72
 	lens_cyl.height = 0.22
@@ -4332,7 +4333,7 @@ func build_street_life_decor() -> void:
 		win_glow.material_override = mural_material(Color(String(e_rec.get("label_color", "ffd899"))))
 		e_node.add_child(win_glow)
 		var bistro_tbl := MeshInstance3D.new()
-		var bt_cyl := CylinderMesh.new()
+		var bt_cyl := ROUND.cylinder(ROUND.DISC)
 		bt_cyl.top_radius = 0.42
 		bt_cyl.bottom_radius = 0.32
 		bt_cyl.height = 0.78
@@ -4450,7 +4451,7 @@ func build_muni_overhead_lines() -> void:
 func ensure_tree_resources() -> void:
 	if tree_trunk_mesh != null:
 		return
-	tree_trunk_mesh = CylinderMesh.new()
+	tree_trunk_mesh = ROUND.cylinder()
 	tree_trunk_mesh.top_radius = 0.12
 	tree_trunk_mesh.bottom_radius = 0.19
 	tree_trunk_mesh.height = 2.2
@@ -5282,7 +5283,7 @@ func add_counter_items(props: Node3D, e_idx: int, e_id: String) -> void:
 				eatery_anim_parts.append({"idx": e_idx, "kind": "flicker", "node": tube, "base": tube.position, "phase": float(tx) * 9.0})
 		"morning_star_banh_mi":
 			add_prop_mesh(props, prop_cylinder(0.2, 0.2, 0.02), Vector3(-0.25, y0 + 0.01, 0.05), material(Color("f4f1ea")), "Plate")
-			var bread := CapsuleMesh.new()
+			var bread := ROUND.capsule()
 			bread.radius = 0.055
 			bread.height = 0.44
 			var baguette := add_prop_mesh(props, bread, Vector3(-0.25, y0 + 0.07, 0.05), material(Color("d9a253")), "BanhMi")

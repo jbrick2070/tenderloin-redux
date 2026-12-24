@@ -1,5 +1,6 @@
 extends Control
 ## Original visiting dogs/owners. No real lost-pet records, escort AI or saved state.
+const ROUND := preload("res://round_mesh.gd")
 const NAMES := ["Pippin", "Junebug"]
 const DESCRIPTIONS := ["small rust dog, floppy ears, blue collar and ROUND tag", "tall cream dog, upright ears, green collar and TRIANGLE tag"]
 const LEADS := ["Turk / Taylor", "Turk / Hyde", "Gathering"]
@@ -145,7 +146,7 @@ func dog_part(parent: Node3D,label: String,p: Vector3,size: Vector3,color: Color
 	var m := MeshInstance3D.new()
 	m.name=label
 	if round_part:
-		var sphere := SphereMesh.new()
+		var sphere := ROUND.sphere()
 		sphere.radius=0.5
 		sphere.height=1
 		m.mesh=sphere

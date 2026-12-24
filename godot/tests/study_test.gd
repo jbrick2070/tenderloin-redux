@@ -3339,6 +3339,7 @@ func run() -> void:
 	await verify_phone_disclosure(study,initial_start_save,saved_m4_json)
 	await preload("res://tests/persistence_checks.gd").verify(self,study,saved_m4_json,true)
 	await preload("res://tests/save_and_walk_checks.gd").verify(self,study,saved_m4_json,true)
+	preload("res://tests/round_mesh_checks.gd").verify(self,study)
 	study.clear_godot_save()
 	study.clear_godot_settings()
 	var legacy_settings := FileAccess.open(study.settings_path, FileAccess.WRITE)

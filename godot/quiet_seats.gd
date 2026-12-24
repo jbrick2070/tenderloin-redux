@@ -1,5 +1,6 @@
 extends Node
 ## Original 3D rendering of the existing quiet choice. No clock, sound or save state.
+const ROUND := preload("res://round_mesh.gd")
 const TITLES := {"arc":"An open arc of seats", "pairs":"A pair and an open seat"}
 var game: Node
 var worlds: Array[Node3D] = []
@@ -67,7 +68,7 @@ func setup(owner_game: Node) -> void:
 				person.get_node(side+"Shoe").position.z = 0.28
 				var thigh := MeshInstance3D.new()
 				thigh.name = side+"Thigh"
-				var mesh := CylinderMesh.new()
+				var mesh := ROUND.cylinder()
 				mesh.top_radius = 0.08
 				mesh.bottom_radius = 0.08
 				mesh.height = 0.26

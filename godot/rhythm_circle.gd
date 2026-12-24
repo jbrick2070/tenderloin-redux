@@ -34,6 +34,7 @@ var return_focus: Control
 var resized_while_open := false
 var restore_generation := 0
 var audition
+const ROUND := preload("res://round_mesh.gd")
 const HIT := Color("ffd076")
 const REST := Color("4a6873")
 
@@ -177,7 +178,7 @@ func build_world() -> void:
 		instrument.position = Vector3(4.75,0.3 if layout_index==1 else 0.0,0.7)
 		root.add_child(instrument)
 		var drum := MeshInstance3D.new()
-		var body := CylinderMesh.new()
+		var body := ROUND.cylinder(ROUND.DISC)
 		body.top_radius = 0.28
 		body.bottom_radius = 0.13
 		body.height = 0.7
@@ -186,7 +187,7 @@ func build_world() -> void:
 		drum.material_override = game.person_material(Color("a96840"))
 		instrument.add_child(drum)
 		var head := MeshInstance3D.new()
-		var skin := CylinderMesh.new()
+		var skin := ROUND.cylinder(ROUND.DISC)
 		skin.top_radius = 0.29
 		skin.bottom_radius = 0.29
 		skin.height = 0.045
@@ -198,7 +199,7 @@ func build_world() -> void:
 		for i in range(8):
 			var cue := MeshInstance3D.new()
 			cue.name = "RhythmLantern%d"%i
-			var mesh := SphereMesh.new()
+			var mesh := ROUND.sphere()
 			mesh.radius = 0.18
 			mesh.height = 0.42
 			cue.mesh = mesh
