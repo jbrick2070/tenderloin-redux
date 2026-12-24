@@ -191,6 +191,52 @@ try {
     await context.close();
     evidence.loadingStateVerified = true;
   }
+  // Storage fills up: notes and the photos that fit are kept, the page says what is not stored, and freeing room stores the rest.
+  {
+    const context = await browser.newContext({ viewport: { width: 390, height: 667 } });
+    const page = await context.newPage();
+    const pageErrors = [];
+    observe(page, pageErrors);
+    await page.goto(base + '/field-guide/', { waitUntil: 'networkidle' });
+    const stored = () => page.evaluate(k => { const rec = JSON.parse(localStorage.getItem(k) || '{}').stops?.['stop-01-comptons']; return { photos: rec?.photos.length ?? 0, notes: rec?.notes ?? '' }; }, key);
+    const warning = page.locator('#saveWarning');
+    assert.equal(await warning.isVisible(), false);
+    // Noise does not compress, so a few photos fill the storage.
+    const noise = await page.evaluate(async () => {
+      const c = document.createElement('canvas'); c.width = 1280; c.height = 960;
+      const g = c.getContext('2d'), d = g.createImageData(c.width, c.height);
+      for (let i = 0; i < d.data.length; i += 65536) crypto.getRandomValues(new Uint8Array(d.data.buffer, i, Math.min(65536, d.data.length - i)));
+      g.putImageData(d, 0, 0);
+      return c.toDataURL('image/jpeg', 0.9).split(',')[1];
+    });
+    const file = { name: 'noise.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(noise, 'base64') };
+    let attached = 0;
+    while (attached < 60 && !(await warning.isVisible())) {
+      await page.locator('#photoInput').setInputFiles([file]);
+      attached += 1;
+      await page.waitForFunction(n => document.querySelectorAll('#photoStrip .photo-thumb').length === n, attached);
+    }
+    assert.equal((await stored()).photos, attached - 1, 'every photo but the last is stored');
+    assert.match(await warning.innerText(), /1 photo is only on this screen.*Export Field Pack/);
+    await page.locator('#photoInput').setInputFiles([file]);
+    await page.waitForFunction(() => /2 photos are/.test(document.querySelector('#saveWarning').textContent));
+    await page.locator('#notesInput').fill('Synthetic note written after the storage filled');
+    assert.deepEqual(await stored(), { photos: attached - 1, notes: 'Synthetic note written after the storage filled' }, 'a later note is stored');
+    assert.equal((await exportPack(page)).stops[0].survey.photos.length, attached + 1, 'the export holds every photo');
+    await page.screenshot({ path: `${out}/390-storage-full.png` });
+    for (const left of [attached, attached - 1]) {
+      await page.locator('#photoStrip .photo-thumb button').first().click();
+      await page.waitForFunction(n => document.querySelectorAll('#photoStrip .photo-thumb').length === n, left);
+    }
+    assert.equal(await warning.isVisible(), false, 'with room again, everything is stored');
+    assert.equal((await stored()).photos, attached - 1);
+    await page.reload({ waitUntil: 'networkidle' });
+    assert.equal(await page.locator('#photoStrip .photo-thumb').count(), attached - 1);
+    assert.equal(await page.locator('#notesInput').inputValue(), 'Synthetic note written after the storage filled');
+    assert.deepEqual(pageErrors, []);
+    await context.close();
+    evidence.storageFull = { attached, stored: attached - 1 };
+  }
   // Model a static project-base directory using the exact current HTML and data.
   {
     const context = await browser.newContext();

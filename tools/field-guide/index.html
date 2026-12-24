@@ -40,6 +40,17 @@
       top: 0;
       z-index: 20;
     }
+    .save-warning {
+      flex-basis: 100%;
+      margin: 0;
+      padding: 8px 10px;
+      border-radius: 6px;
+      background: #ffe094;
+      color: #2a1605;
+      font-size: 0.85rem;
+      line-height: 1.4;
+    }
+    .save-warning[hidden] { display: none; }
     .brand h1 {
       margin: 0;
       font-size: 1.05rem;
@@ -304,6 +315,7 @@
       <button id="exportJsonBtn" class="primary" type="button">📦 Export Field Pack (.json)</button>
       <a class="btn" href="../">🎮 Back to 3D Game</a>
     </div>
+    <p id="saveWarning" class="save-warning" role="alert" hidden></p>
   </header>
 
   <main>
@@ -602,14 +614,47 @@
       }
     } catch {}
 
-    function saveState() {
+    // Browser storage holds a few megabytes, about 17 photos. Past that, notes, tags and the photos already stored keep saving,
+    // and the page says which photos are only on this screen until they are exported.
+    const photosOf = rec => Array.isArray(rec?.photos) ? rec.photos : [];
+    const allPhotos = () => [...Object.values(state.stops || {}), ...Object.values(state.buildings || {})].flatMap(photosOf);
+    let storedPhotos = new Set(allPhotos());
+    const noRoomFor = new Set(); // Photos that did not fit; tried again once a stored one is removed.
+    let unsavedWork = false;
+
+    function store(photos) {
+      const keep = new Set(photos);
+      const records = group => Object.fromEntries(Object.entries(group || {}).map(([id, rec]) =>
+        [id, photosOf(rec).length ? { ...rec, photos: rec.photos.filter(p => keep.has(p)) } : rec]));
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...state, stops: records(state.stops), buildings: records(state.buildings) }));
       } catch (err) {
         console.warn("Storage quota warning:", err);
+        return false;
       }
+      storedPhotos = keep;
+      return true;
+    }
+
+    function saveState() {
+      const photos = allPhotos();
+      if ([...storedPhotos].some(p => !photos.includes(p))) noRoomFor.clear();
+      const wanted = photos.filter(p => !noRoomFor.has(p));
+      let saved = store(wanted);
+      if (!saved) {
+        saved = store(wanted.filter(p => storedPhotos.has(p)));
+        if (saved) for (const photo of wanted.filter(p => !storedPhotos.has(p))) if (!store([...storedPhotos, photo])) noRoomFor.add(photo);
+      }
+      const missing = photos.filter(p => !storedPhotos.has(p)).length;
+      unsavedWork = !saved || missing > 0;
+      const warning = document.getElementById("saveWarning");
+      warning.hidden = !unsavedWork;
+      const text = !unsavedWork ? "" : `This browser's storage for the guide is full. ${!saved ? "Your latest changes are" : missing === 1 ? "1 photo is" : `${missing} photos are`} only on this screen, and closing or reloading the page loses them. Tap Export Field Pack now, then remove some photos.`;
+      if (warning.textContent !== text) warning.textContent = text;
       updateProgressSummary();
     }
+
+    window.addEventListener("beforeunload", event => { if (unsavedWork) { event.preventDefault(); event.returnValue = ""; } });
 
     function ensureStopRecord(stopId) {
       if (!state.stops[stopId]) {
