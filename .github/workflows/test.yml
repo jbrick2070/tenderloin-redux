@@ -1,0 +1,93 @@
+name: Tests
+
+# Runs the same checks as the deploy, before a pull request can reach main. It publishes nothing.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  node:
+    name: Syntax, unit and data tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Verify syntax and run unit/data tests
+        run: |
+          npm run check
+          npm test
+
+  godot:
+    name: Godot suite and web export
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      GODOT_BIN: /home/runner/.cache/godot-4.7.2/Godot_v4.7.2-stable_linux.x86_64
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      # The same paths and key as deploy-pages.yml, so main's cached copy is used.
+      - name: Cache Godot 4.7.2 Linux & Web export templates
+        id: cache-godot
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/godot-4.7.2
+            ~/.local/share/godot/export_templates/4.7.2.stable
+          key: godot-4.7.2-linux-web-v1
+
+      - name: Install Godot 4.7.2 & Web export templates
+        if: steps.cache-godot.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/.cache/godot-4.7.2 ~/.local/share/godot/export_templates/4.7.2.stable
+          curl -fL "https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip" -o /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d ~/.cache/godot-4.7.2
+          chmod +x ~/.cache/godot-4.7.2/Godot_v4.7.2-stable_linux.x86_64
+          curl -fL "https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_export_templates.tpz" -o /tmp/templates.tpz
+          unzip -q -j /tmp/templates.tpz templates/version.txt templates/web_nothreads_debug.zip templates/web_nothreads_release.zip -d ~/.local/share/godot/export_templates/4.7.2.stable
+          rm -f /tmp/godot.zip /tmp/templates.tpz
+
+      - name: Import the project
+        run: npm run godot:import
+
+      # The exit code alone is not enough: the log must say it passed and hold no error line.
+      - name: Run the Godot suite
+        shell: bash
+        run: |
+          npm run godot:test 2>&1 | tee /tmp/godot-suite.log
+          grep -q "^GODOT_STUDY_PASS" /tmp/godot-suite.log
+          if grep -n "^\(SCRIPT \)\?ERROR" /tmp/godot-suite.log; then exit 1; fi
+
+      - name: Export for the web and check its size
+        shell: bash
+        run: |
+          npm run godot:export
+          size=$(stat -c %s artifacts/godot-web/index.pck)
+          echo "index.pck: $size bytes (limit 2097152)"
+          test "$size" -gt 0
+          test "$size" -lt 2097152
+          test -s artifacts/godot-web/index.html
+          test -s artifacts/godot-web/index.wasm
