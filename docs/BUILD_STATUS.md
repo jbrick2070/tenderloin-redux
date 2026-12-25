@@ -1,5 +1,32 @@
 # Build status
 
+## The party has people in it, and a piano to take home · December 24, 2026
+
+On `main`, not published. The creator asked for whatever would make the game better, in the one app and on the one branch. Two things were chosen: the payoff the game already promised, and one new thing to do with your hands.
+
+**The party.** Opening the gathering used to light an empty table.
+
+- The five neighbors walk to it and stay, seven block guests take the free stools or dance, and whoever opened it walks over too. The camera frames the full table, and the next chapter card waits until it has been seen (`godot/party_guests.gd`).
+- Open without a layout no longer picks the Long Table silently. Bea asks, and nothing opens until the player answers.
+- The keepsake is a real picture of Bea, Celeste, Dez, Thanh and the player in front of the mural as it was painted. It is held up for seven seconds, large on a phone too, and hangs on the easel (`godot/keepsake_picture.gd`). Rook stays out of it, as he asked.
+- Celeste and Rook can be talked to at the table. Go to the easel or the speaker and its neighbor comes over, then goes back to the party.
+- Everyone goes home when packing starts, because the loans go back to them there.
+- Nothing new is saved. Who is where comes from the saved gathering, so a reload shows a full party.
+
+**The piano.** Once packing starts, a borrowed piano stands by the party. "Take the piano home" is beside it and in the Menu.
+
+- One hill, one borrowed upright, about two minutes. Push, hold, steer. Pushing tires you, holding rests you, and letting go lets it roll: it can be caught. Rook joins partway up, counts the two of you over a curb, and stops for a rest of his own (`godot/piano_push.gd` has every rule and no drawing).
+- The street is invented and names no real place (`godot/piano_street.gd`). There is no score, no timer and no way to fail, and "Leave it here" is always on screen.
+- At the top a window lights, and someone plays one chord. How far it is out of tune depends on how many hard knocks it took.
+- Keyboard, or two thumbs on a phone. "Tap, don't hold" does it without holding anything down. Phones are told about no key.
+- Nothing is saved, and it is not in the Stories picker, whose four entries the 2D edition copies.
+
+**Verification** — 850 Node tests and `npm run check`; the native Godot 4.7.2 suite, with new checks in `godot/tests/party_checks.gd` and `godot/tests/piano_checks.gd`. `npm run godot:piano` plays the whole hill in Chrome with key presses at 1100×760 and two emulated touches at 390×667: 114 seconds each, median frame 8.3 ms on the creator's PC, no page errors, save unchanged. The party was opened, answered, photographed and left for Celeste's panel in Chrome at both sizes. The package is 1,620,584 bytes, under the 2 MiB cap.
+
+The long 3D browser suite (`npm run godot:browser`) was still running on this build when it was committed. Its result is added here when it ends.
+
+**Open** — not tried on a physical phone. The piano's sounds are checked by count and mix, not by ear. The 2D edition has neither change, apart from Bea's new first line.
+
 ## Published fixes and cleanup · December 24, 2026
 
 The [Pages deployment](https://github.com/jbrick2070/tenderloin-redux/actions/runs/51674095249) published [`d5db8ce`](https://github.com/jbrick2070/tenderloin-redux/commit/d5db8ce38f2e2f68165d923184b50dec17a13168) from `main`. It includes the speed and safety work and five earlier fixes described below. The classic edition and v1 save format are unchanged.

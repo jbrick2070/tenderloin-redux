@@ -882,6 +882,9 @@ var block_hub_page := 0:
 		block_hub_page_chosen = true # Any write is a choice, even of the same number; layout_block_action_pages() clears it.
 var block_hub_page_chosen := false
 var quiet_seats: Node
+var party_guests: Node
+var keepsake_picture: Control
+var piano_hill: Control
 var bea_invitation: Node
 var table_quiet_seats: Array[Node3D] = []
 var floor_quiet_seats: Array[Node3D] = []
@@ -3039,12 +3042,12 @@ func build_block_banner() -> void:
 		var pip := MeshInstance3D.new()
 		pip.name = "KeepsakeGuestPip_%s" % g_id
 		var pip_cyl := ROUND.cylinder()
-		pip_cyl.top_radius = 0.07
-		pip_cyl.bottom_radius = 0.07
+		pip_cyl.top_radius = 0.03
+		pip_cyl.bottom_radius = 0.03
 		pip_cyl.height = 0.14
 		pip.mesh = pip_cyl
 		pip.rotation_degrees = Vector3(90.0, 0.0, 0.0)
-		pip.position = Vector3(-0.30 + float(g_idx) * 0.20, 0.96, 0.05)
+		pip.position = Vector3(-0.30 + float(g_idx) * 0.20, 0.79, 0.02) # On the frame, clear of the print.
 		pip.material_override = mural_material(Color("f8cc58"))
 		keepsake_frame_node.add_child(pip)
 		keepsake_guest_pips[g_id] = pip
@@ -3255,6 +3258,8 @@ func film_shot_color(shot_id: String) -> Color:
 func update_block_3d() -> void:
 	update_layout_3d()
 	if quiet_seats != null: quiet_seats.update_world()
+	if party_guests != null: party_guests.update_world()
+	if piano_hill != null: piano_hill.update_world()
 	if bea_invitation != null: bea_invitation.update_world()
 	if shared_meal != null: shared_meal.update_world()
 	if helper_bench != null: helper_bench.update_world()
@@ -3263,9 +3268,11 @@ func update_block_3d() -> void:
 	if keepsake_frame_node != null:
 		var photo_taken := block_opened and String(keepsake_photo.get("status", "unasked")) == "taken"
 		keepsake_frame_node.visible = photo_taken
+		if not photo_taken and keepsake_picture != null: keepsake_picture.update_world()
 		if photo_taken and keepsake_canvas_mesh != null:
 			var k_pal := String(keepsake_photo.get("palette", "garden"))
 			keepsake_canvas_mesh.material_override = mural_material(mural_palette_color(k_pal, true))
+			if keepsake_picture != null: keepsake_picture.update_world()
 			var parts: Array = keepsake_photo.get("participants", [])
 			for g_id in PHOTO_GUESTS:
 				if keepsake_guest_pips.has(g_id):
@@ -5995,6 +6002,9 @@ func layout_reward_banner() -> void:
 		return
 	if reward_banner == null:
 		return
+	if keepsake_picture != null and keepsake_picture.card.visible: # Queued until the print is put down.
+		reward_banner.visible = false
+		return
 	if reward_banner_timer <= 0.0:
 		reward_banner.visible = false
 		return
@@ -8130,14 +8140,15 @@ func set_header_details(expanded: bool, refit_map := true) -> void:
 
 func update_conversation_ui(delta: float) -> void:
 	ui_clock = wrapf(ui_clock + delta, 0.0, 3600.0)
-	if is_habitat_room_visible() or is_helper_bench_visible() or is_before_streets_visible() or is_shared_meal_visible() or is_rhythm_circle_visible() or is_film_screening_visible() or is_civic_listening_visible() or is_programme_studio_visible() or is_shared_panel_visible() or is_power_story_visible() or is_dog_story_visible() or is_lantern_procession_visible() or is_voting_story_visible() or (story_picker!=null and story_picker.visible):
+	if is_piano_hill_visible() or is_habitat_room_visible() or is_helper_bench_visible() or is_before_streets_visible() or is_shared_meal_visible() or is_rhythm_circle_visible() or is_film_screening_visible() or is_civic_listening_visible() or is_programme_studio_visible() or is_shared_panel_visible() or is_power_story_visible() or is_dog_story_visible() or is_lantern_procession_visible() or is_voting_story_visible() or (story_picker!=null and story_picker.visible):
 		return
 	var chapter := current_chapter()
 	# Deliver any pending chapter card after the focused workshop closes,
 	# without stealing the artist's reading/cell focus.
 	if last_story_chapter >= 0 and int(chapter.num) != last_story_chapter and not is_mural_workshop_visible() and not is_rhythm_circle_visible():
-		last_story_chapter = int(chapter.num)
-		show_story_card(chapter)
+		if party_guests == null or not party_guests.is_arriving(): # The full table is seen first.
+			last_story_chapter = int(chapter.num)
+			show_story_card(chapter)
 	if is_story_card_visible():
 		layout_story_card()
 	# Keep details available on demand while leaving room for the street.
@@ -9294,7 +9305,7 @@ func neighbor_lines(n_id: String) -> Array[String]:
 					"Bea: \"If you lose track of the afternoon, tap What's Next?—or press Shift+D to spot the small cutesy dinosaur by Boeddeker Park and the wild woman chef on a magic carpet!\""
 				]
 			return [
-				"Bea: \"Welcome to Turk & Taylor! Greet all 5 neighbors, add 3 mural motifs, and run Rook's soundcheck to open our block.\"",
+				"Bea: \"Welcome to Turk & Taylor! I'm throwing a block party. One Long Table, or an Open Floor to dance on? Meet the neighbors, then tell me what you think.\"",
 				"Bea: \"I've got the signboard ready by my rollator. Tap Go Meet below and I'll point you to the next neighbor.\"",
 				"Bea: \"Once all 5 of us have met, Celeste's easel is painted, and Rook's speaker is checked, tap 'Open Block Party!' right below.\"",
 				"Bea: \"Boeddeker Park is %s, if you ever want a bench and some trees.\"" % compass_phrase(neighbor_xz(0), BOEDDEKER_PARK_ENTRANCE),
@@ -9610,6 +9621,7 @@ func rook_dialogue_text() -> String:
 	return options[posmod(maxi(1, rook_talk_count) - 1, options.size())]
 
 func focus_mural_camera() -> void:
+	if party_guests != null: party_guests.call_over(celeste_index)
 	if eye_keeps_scene_with_sheet():
 		street_view.face_xz(mural_xz())
 		update_camera()
@@ -9620,14 +9632,23 @@ func focus_mural_camera() -> void:
 	if selected >= 0:
 		meshes[selected].material_override = building_materials[selected]
 		selected = -1
-	var c_pos: Vector3 = neighbors[celeste_index].pos
-	target = Vector3((c_pos.x + MURAL_POS.x) * 0.5, 1.4, (c_pos.z + MURAL_POS.z) * 0.5)
+	target = neighbor_and_prop_target(celeste_index, MURAL_POS, 1.4)
 	view_size = 45.0
 	update_camera()
 	frame_activity_camera(mural_panel)
 	update_occlusion(true)
 
+## Celeste and Rook stand beside their easel and speaker. Met at the gathering instead, they are the whole subject.
+func scene_prop(index: int, prop_pos: Vector3) -> Vector3:
+	return neighbors[index].pos if party_guests != null and party_guests.at_party(index) else prop_pos
+
+func neighbor_and_prop_target(index: int, prop_pos: Vector3, height: float) -> Vector3:
+	var n_pos: Vector3 = neighbors[index].pos
+	var p_pos := scene_prop(index, prop_pos)
+	return Vector3((n_pos.x + p_pos.x) * 0.5, height, (n_pos.z + p_pos.z) * 0.5)
+
 func focus_speaker_camera() -> void:
+	if party_guests != null: party_guests.call_over(rook_index)
 	if eye_keeps_scene_with_sheet():
 		street_view.face_xz(speaker_xz())
 		update_camera()
@@ -9638,8 +9659,7 @@ func focus_speaker_camera() -> void:
 	if selected >= 0:
 		meshes[selected].material_override = building_materials[selected]
 		selected = -1
-	var r_pos: Vector3 = neighbors[rook_index].pos
-	target = Vector3((r_pos.x + ROOK_SPEAKER_POS.x) * 0.5, 1.2, (r_pos.z + ROOK_SPEAKER_POS.z) * 0.5)
+	target = neighbor_and_prop_target(rook_index, ROOK_SPEAKER_POS, 1.2)
 	view_size = 45.0
 	update_camera()
 	frame_activity_camera(music_panel)
@@ -9762,6 +9782,9 @@ func focus_block_camera() -> void:
 	if selected >= 0:
 		meshes[selected].material_override = building_materials[selected]
 		selected = -1
+	if party_guests != null and party_guests.here:
+		party_guests.frame()
+		return
 	var b_pos: Vector3 = neighbors[0].pos
 	target = Vector3(b_pos.x, 1.35, b_pos.z)
 	view_size = 45.0
@@ -9857,6 +9880,14 @@ func visit_next_unvisited_neighbor() -> bool:
 			return walk_to_neighbor(i)
 	return choose_next_neighbor(1)
 
+## O and "Open Block Party" ask before they open: which gathering it is belongs to the player.
+func request_block_gathering() -> bool:
+	if block_opened or not is_block_ready() or gathering_layout in GATHERING_LAYOUTS:
+		return open_block_gathering()
+	show_conversation(0)
+	ask_whats_next()
+	return false
+
 ## The suggested hub action follows the same nearest unmet resident as the header.
 ## Keep the original array-order helper and N/B quick paths for deliberate cycling.
 func visit_suggested_neighbor() -> bool:
@@ -9902,6 +9933,8 @@ func open_block_gathering() -> bool:
 	save_godot_state()
 	trigger_progress_cue("block_opened", "Turk St Gathering")
 	update_block_ui()
+	hide_speech_bubble() # The last word on the layout belonged to the empty street.
+	if party_guests != null: party_guests.walk(true)
 	info.text = "%s\nOpening Block Complete (5/5 neighbors · 3/3 mural · Soundcheck ready · Sound-independent)\nCity 2010 survey / PDDL · Streets © OpenStreetMap / ODbL" % line
 	announce_a11y_status(line)
 	return true
@@ -9926,6 +9959,7 @@ func take_keepsake_photo(participants: Array = PHOTO_GUESTS) -> bool:
 			canonical.append(guest_id)
 	if canonical.is_empty():
 		return false
+	if party_guests != null: party_guests.settle() # A group photo needs the group.
 	var frozen_mural: Dictionary = {}
 	for m_id in MURAL_MOTIFS:
 		var cell: Dictionary = mural_placements[m_id]
@@ -9942,6 +9976,7 @@ func take_keepsake_photo(participants: Array = PHOTO_GUESTS) -> bool:
 	save_godot_state()
 	trigger_progress_cue("keepsake_photo", "%d guests" % canonical.size())
 	update_block_ui()
+	if keepsake_picture != null: keepsake_picture.present()
 	var guest_names: Array[String] = []
 	for g_id in canonical:
 		guest_names.append(g_id.capitalize())
@@ -9973,6 +10008,7 @@ func skip_keepsake_photo() -> bool:
 func start_packing_epilogue() -> bool:
 	if not block_opened:
 		return false
+	var going_home := not epilogue_packing
 	if not epilogue_packing:
 		epilogue_packing = true
 		if String(keepsake_photo.get("status", "unasked")) == "unasked":
@@ -9986,6 +10022,7 @@ func start_packing_epilogue() -> bool:
 			}
 	browser_import_message = ""
 	update_block_3d()
+	if going_home and party_guests != null: party_guests.walk(false)
 	save_godot_state()
 	trigger_progress_cue("epilogue_packing", "Packing loans")
 	update_block_ui()
@@ -11609,12 +11646,12 @@ func trigger_progress_cue(cue_id: String, reason: String) -> void:
 			"block_opened":
 				burst_title = "Turk Street Block Gathering Open!"
 				burst_detail = "String lights, music, and neighbors fill the sidewalk"
-				burst_pos = MURAL_POS
+				burst_pos = Vector3(gathering_layout_center.x, 2.0, gathering_layout_center.y)
 				burst_accent = Color("ffe066")
 			"keepsake_photo":
 				burst_title = "Keepsake Moment — Group Photo Captured!"
 				burst_detail = "Press Shift+Y anytime to export your block keepsake SVG"
-				burst_pos = MURAL_POS
+				burst_pos = Vector3(gathering_layout_center.x, 2.0, gathering_layout_center.y)
 				burst_accent = Color("ff8ad8")
 			"loan_returned":
 				burst_title = "Neighbor Care — Returned %s" % reason.capitalize()
@@ -12305,9 +12342,9 @@ func walking_control_snapshots() -> Array[Dictionary]:
 func panel_subject_snapshots() -> Array[Dictionary]:
 	var positions: Array[Vector3] = []
 	if mural_panel != null and mural_panel.visible:
-		positions = [neighbors[celeste_index].pos + Vector3.UP, MURAL_POS + Vector3.UP]
+		positions = [neighbors[celeste_index].pos + Vector3.UP, scene_prop(celeste_index, MURAL_POS) + Vector3.UP]
 	elif music_panel != null and music_panel.visible:
-		positions = [neighbors[rook_index].pos + Vector3.UP, ROOK_SPEAKER_POS + Vector3.UP]
+		positions = [neighbors[rook_index].pos + Vector3.UP, scene_prop(rook_index, ROOK_SPEAKER_POS) + Vector3.UP]
 	elif block_panel != null and block_panel.visible and block_panel_mode == "talk" and talk_partner >= 0:
 		positions = [neighbors[talk_partner].pos + Vector3.UP]
 	var result: Array[Dictionary] = []
@@ -12525,6 +12562,9 @@ func get_a11y_status_snapshot() -> Dictionary:
 		"helper_bench": helper_bench.snapshot() if helper_bench != null else {"visible":false},
 		"shared_meal": shared_meal.snapshot() if shared_meal != null else {"visible":false},
 		"film_screening": film_screening.snapshot() if film_screening != null else {"visible":false},
+		"party": party_guests.snapshot() if party_guests != null else {},
+		"keepsake_picture": keepsake_picture.snapshot() if keepsake_picture != null else {},
+		"piano_hill": piano_hill.snapshot() if piano_hill != null else {"visible":false},
 		"film_easel": film_easel_snapshot(),
 		"bea_invitation": bea_invitation.snapshot() if bea_invitation != null else {},
 		"quiet_seats": quiet_seats.snapshot() if quiet_seats != null else {},
@@ -12711,6 +12751,9 @@ func is_helper_bench_visible() -> bool:
 func is_before_streets_visible() -> bool:
 	return before_streets != null and before_streets.visible
 
+func is_piano_hill_visible() -> bool:
+	return piano_hill != null and piano_hill.visible
+
 func is_shared_meal_visible() -> bool:
 	return shared_meal != null and shared_meal.visible
 
@@ -12732,7 +12775,7 @@ func is_power_story_visible() -> bool:
 	return power_story != null and power_story.visible
 
 func is_focused_activity_visible() -> bool:
-	return is_habitat_room_visible() or is_helper_bench_visible() or is_before_streets_visible() or is_shared_meal_visible() or is_voting_story_visible() or is_lantern_procession_visible() or (story_picker!=null and story_picker.visible) or is_dog_story_visible() or is_power_story_visible() or is_mural_workshop_visible() or is_rhythm_circle_visible() or is_film_screening_visible() or is_civic_listening_visible() or is_programme_studio_visible() or is_shared_panel_visible()
+	return is_piano_hill_visible() or is_habitat_room_visible() or is_helper_bench_visible() or is_before_streets_visible() or is_shared_meal_visible() or is_voting_story_visible() or is_lantern_procession_visible() or (story_picker!=null and story_picker.visible) or is_dog_story_visible() or is_power_story_visible() or is_mural_workshop_visible() or is_rhythm_circle_visible() or is_film_screening_visible() or is_civic_listening_visible() or is_programme_studio_visible() or is_shared_panel_visible()
 
 func is_civic_listening_visible() -> bool:
 	return civic_listening != null and civic_listening.visible
@@ -12811,7 +12854,7 @@ func edit_mural_scene(id: String, slot: String) -> bool:
 	return true
 
 func open_mural_workshop() -> bool:
-	if is_habitat_room_visible() or is_helper_bench_visible() or is_before_streets_visible() or is_shared_meal_visible() or is_rhythm_circle_visible() or is_film_screening_visible() or is_civic_listening_visible() or is_programme_studio_visible() or is_shared_panel_visible() or is_power_story_visible() or is_dog_story_visible() or is_lantern_procession_visible() or is_voting_story_visible() or (story_picker!=null and story_picker.visible):
+	if is_piano_hill_visible() or is_habitat_room_visible() or is_helper_bench_visible() or is_before_streets_visible() or is_shared_meal_visible() or is_rhythm_circle_visible() or is_film_screening_visible() or is_civic_listening_visible() or is_programme_studio_visible() or is_shared_panel_visible() or is_power_story_visible() or is_dog_story_visible() or is_lantern_procession_visible() or is_voting_story_visible() or (story_picker!=null and story_picker.visible):
 		return false
 	if startup_story_pending or is_story_card_visible():
 		announce_a11y_status("Continue the chapter card before composing the mural.")
@@ -13178,6 +13221,7 @@ func reset_mural_state_to_defaults(status_label: String) -> void:
 	if helper_bench != null: helper_bench.reset_visit()
 	if before_streets != null: before_streets.reset_visit()
 	if shared_meal != null: shared_meal.reset_visit()
+	if piano_hill != null: piano_hill.reset_visit()
 	selected_neighbor = -1
 	arrived_neighbor = -1
 	current_path.clear()
@@ -13684,6 +13728,7 @@ func apply_save_envelope(raw_json: String) -> bool:
 	if helper_bench != null: helper_bench.reset_visit()
 	if before_streets != null: before_streets.reset_visit()
 	if shared_meal != null: shared_meal.reset_visit()
+	if piano_hill != null: piano_hill.reset_visit()
 	if story_picker != null: story_picker.reset_visit()
 	if power_story != null:
 		power_story.close_story(false)
@@ -14389,6 +14434,7 @@ func import_browser_save_json(raw_json: String) -> bool:
 	if helper_bench != null: helper_bench.reset_visit()
 	if before_streets != null: before_streets.reset_visit()
 	if shared_meal != null: shared_meal.reset_visit()
+	if piano_hill != null: piano_hill.reset_visit()
 	update_mural_3d()
 	update_speaker_3d()
 	update_block_3d()
@@ -14969,6 +15015,9 @@ func _process(delta: float) -> void:
 	if music_playing:
 		advance_music_clock(delta)
 	update_people_animation(delta)
+	if party_guests != null: party_guests.tick(delta)
+	if keepsake_picture != null: keepsake_picture.tick(delta)
+	if piano_hill != null: piano_hill.tick(delta)
 	update_tree_sway(delta)
 	update_eatery_animation(delta)
 	update_landmark_tour_completion()
@@ -15528,7 +15577,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if menu_open:
 		get_viewport().set_input_as_handled() # The menu is modal: no shortcut, walk or tap reaches the dimmed scene.
 		return
-	if is_habitat_room_visible():
+	if is_piano_hill_visible() or is_habitat_room_visible():
 		get_viewport().set_input_as_handled()
 		return
 	if is_helper_bench_visible():
@@ -15714,7 +15763,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				toggle_block_panel()
 			KEY_O:
 				show_block_panel(true)
-				open_block_gathering()
+				request_block_gathering()
 			KEY_Y:
 				if event.shift_pressed:
 					show_block_panel(true)
@@ -16205,6 +16254,7 @@ func show_mural_panel(visible_flag: bool) -> void:
 			music_panel.visible = false
 		if block_panel != null:
 			block_panel.visible = false
+	if visible_flag and party_guests != null: party_guests.call_over(celeste_index)
 	if mural_panel != null:
 		mural_panel.visible = visible_flag
 		if visible_flag:
@@ -16229,6 +16279,7 @@ func show_music_panel(visible_flag: bool) -> void:
 			mural_panel.visible = false
 		if block_panel != null:
 			block_panel.visible = false
+	if visible_flag and party_guests != null: party_guests.call_over(rook_index)
 	if music_panel != null:
 		music_panel.visible = visible_flag
 		if visible_flag:
@@ -16912,7 +16963,7 @@ func make_ui() -> void:
 	block_actions_grid.add_theme_constant_override("h_separation", 4)
 	block_actions_grid.add_theme_constant_override("v_separation", 4)
 	block_vbox.add_child(block_actions_grid)
-	block_open_btn = block_button(block_actions_grid, "Open Block Party", func(): open_block_gathering())
+	block_open_btn = block_button(block_actions_grid, "Open Block Party", func(): request_block_gathering())
 	block_next_btn = block_button(block_actions_grid, "Meet Next (5 left)", func(): visit_suggested_neighbor())
 	block_epilogue_btn = block_button(block_actions_grid, "Take Group Photo", func(): advance_epilogue_step())
 	block_programme_btn = block_button(block_actions_grid, "Plan Party Schedule", open_programme_or_host)
@@ -17062,6 +17113,15 @@ func make_ui() -> void:
 	helper_bench = preload("res://helper_bench.gd").new()
 	layer.add_child(helper_bench)
 	helper_bench.setup(self)
+	party_guests = preload("res://party_guests.gd").new()
+	add_child(party_guests)
+	party_guests.setup(self)
+	keepsake_picture = preload("res://keepsake_picture.gd").new()
+	layer.add_child(keepsake_picture)
+	keepsake_picture.setup(self)
+	piano_hill = preload("res://piano_hill.gd").new()
+	layer.add_child(piano_hill)
+	piano_hill.setup(self)
 	habitat_room = preload("res://habitat_room.gd").new()
 	layer.add_child(habitat_room)
 	habitat_room.setup(self)
@@ -17079,6 +17139,7 @@ func make_ui() -> void:
 	menu_list.move_child(before_streets.entry, menu_about_btn.get_index() + 1)
 	street_view.setup_motion_button(menu_list)
 	menu_list.move_child(street_view.motion_btn, sounds_btn.get_index() + 1)
+	piano_hill.add_menu_row()
 	for row in menu_list.get_children():
 		fit_menu_row(row as Button)
 	var vp := get_viewport()

@@ -2842,6 +2842,11 @@ try {
       return Array.isArray(parsed.visited_neighbors) && parsed.visited_neighbors.includes('dez');
     }, null, { timeout: 25000 });
     await page.keyboard.press('KeyO');
+    // The first press asks which gathering it is; nothing opens until the player has answered.
+    await clickConversationAction('layout_table');
+    await page.waitForFunction(() => JSON.parse(window.localStorage.getItem('tenderloin-redux.godot.save.v1')).gathering_layout === 'table');
+    assert.notEqual(await page.evaluate(() => JSON.parse(window.localStorage.getItem('tenderloin-redux.godot.save.v1')).block_opened), true, 'choosing a layout does not open the block by itself');
+    await page.keyboard.press('KeyO');
     await page.waitForFunction(() => {
       const raw = window.localStorage.getItem('tenderloin-redux.godot.save.v1');
       if (!raw) return false;

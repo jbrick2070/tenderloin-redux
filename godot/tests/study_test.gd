@@ -865,6 +865,7 @@ func run() -> void:
 	study.stop_music_playback()
 	require(not study.music_playing, "music playback is paused before opening block gathering")
 	require(study.open_block_gathering(), "open_block_gathering succeeds with music paused (sound-independent completion)")
+	study.party_guests.settle() # These checks are about the layout; tests/party_checks.gd watches everyone walk in.
 	require(study.block_opened and study.block_banner_node.visible and not study.music_playing, "open_block_gathering reveals 3D BlockGatheringBanner without forcing audio playback")
 	require(study.last_music_cue == "block_opened", "open_block_gathering records block_opened progress cue")
 	var a11y_snap: Dictionary = study.get_a11y_status_snapshot()
@@ -1037,8 +1038,8 @@ func run() -> void:
 	key_l.keycode = KEY_L
 	study._unhandled_input(key_l)
 	require(study.in_wide_overview, "KEY_L activates wide Tenderloin overview")
-	var wide_street_screen: Vector2 = study.camera.unproject_position(Vector3(45.0, 0.0, -7.2))
-	require(study.handle_scene_tap(wide_street_screen) and study.selected_neighbor == -1 and not study.current_path.is_empty(), "zoomed-out wide_overview tap ~23m from Bea routes to street point rather than selecting neighbor (world_d <= 8.5 bound)")
+	var wide_street_screen: Vector2 = study.camera.unproject_position(Vector3(64.0, 0.0, -7.2)) # Clear of the gathering, where the neighbors now stand.
+	require(study.handle_scene_tap(wide_street_screen) and study.selected_neighbor == -1 and not study.current_path.is_empty(), "zoomed-out wide_overview tap far from every neighbor routes to street point rather than selecting neighbor (world_d <= 8.5 bound)")
 	require(not study.walk_to_point(Vector2(-350.0, -350.0)) and study.current_path.is_empty(), "unreachable point far from any street is rejected without routing back to PLAYER_START")
 	require(study.walk_control.text == guided_caption(study), "rejected route restores the normal walking action")
 	require(study.sheet_bar_visible() and study.sheet_line_kind == "status" and study.sheet_line_text.begins_with("No walkable") and not study.header_details_expanded, "blocked navigation explains itself in the status line, not Info")
@@ -2779,6 +2780,17 @@ func run() -> void:
 			root.size = size
 			await process_frame
 			await process_frame
+		# With no layout chosen, Open asks through Bea instead of deciding for the player.
+		study.gathering_layout = ""
+		study.update_block_3d()
+		study.block_open_btn.pressed.emit()
+		await process_frame
+		require(not study.block_opened and study.gathering_layout == "" and study.conv_action_ids.has("layout_table") and study.conv_action_ids.has("layout_floor"), "Open without a layout asks for one and opens nothing at %s" % str(size))
+		require(study.choose_gathering_layout("table"), "the asked layout is chosen at %s" % str(size))
+		study.show_block_panel(false)
+		study.show_block_panel(true)
+		await process_frame
+		await process_frame
 		study.block_open_btn.grab_focus()
 		require(study.block_open_btn.has_focus(), "block Open button focus available")
 		accept = InputEventAction.new()
@@ -2790,6 +2802,8 @@ func run() -> void:
 		accept.action = "ui_accept"
 		accept.pressed = false
 		Input.parse_input_event(accept)
+		await process_frame
+		study.party_guests.settle()
 		await process_frame
 		require(study.block_opened and study.block_banner_node.visible, "ui_accept on block Open button opens block gathering and reveals 3D banner at %s" % str(size))
 		study.set_header_details(false, false)
@@ -3357,6 +3371,8 @@ func run() -> void:
 	await verify_phone_disclosure(study,initial_start_save,saved_m4_json)
 	await preload("res://tests/persistence_checks.gd").verify(self,study,saved_m4_json,true)
 	await preload("res://tests/save_and_walk_checks.gd").verify(self,study,saved_m4_json,true)
+	await preload("res://tests/party_checks.gd").verify(self,study,saved_m4_json)
+	await preload("res://tests/piano_checks.gd").verify(self,study,saved_m4_json)
 	preload("res://tests/round_mesh_checks.gd").verify(self,study)
 	study.clear_godot_save()
 	study.clear_godot_settings()
@@ -3985,8 +4001,6 @@ func verify_mural_workshop(study: Node) -> void:
 
 func verify_rhythm_circle(study: Node) -> void:
 	var saved := JSON.stringify(study.build_save_envelope())
-	var positions: Array[Vector3] = []
-	for n in study.neighbor_nodes: positions.append(n.position)
 	study.hide_story_card()
 	study.startup_story_pending = false
 	study.current_path.clear()
@@ -4158,7 +4172,9 @@ func verify_rhythm_circle(study: Node) -> void:
 	circle.open_circle()
 	study.reset_mural_state_to_defaults("fresh")
 	require(not circle.visible and not study.is_mural_workshop_visible(),"state reset closes focused views before replacing models")
-	for i in range(positions.size()): require(positions[i]==study.neighbor_nodes[i].position,"named neighbor navigation anchors never move or duplicate")
+	# An open gathering has the neighbors at it, so a fresh game is where their own places can be checked.
+	require(study.neighbor_nodes.size()==study.party_guests.homes.size(),"named neighbors never duplicate")
+	for i in range(study.neighbor_nodes.size()): require(study.party_guests.homes[i]==study.neighbor_nodes[i].position and study.neighbors[i].pos==study.party_guests.homes[i],"named neighbor navigation anchors never move or duplicate")
 	require(JSON.stringify(study.build_save_envelope()).to_utf8_buffer().size()<=4096,"rhythm adds no save keys or budget growth")
 	study.apply_save_envelope(saved)
 	study.music_playing = false

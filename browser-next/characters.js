@@ -65,7 +65,7 @@ export const NEIGHBOR_LINES = {
       'Bea: "If you lose track of the afternoon, tap What\'s Next?—or press Shift+D to spot the small cutesy dinosaur by Boeddeker Park and the wild woman chef on a magic carpet!"',
     ],
     before: [
-      'Bea: "Welcome to Turk & Taylor! Greet all 5 neighbors, add 3 mural motifs, and run Rook\'s soundcheck to open our block."',
+      'Bea: "Welcome to Turk & Taylor! I\'m throwing a block party. One Long Table, or an Open Floor to dance on? Meet the neighbors, then tell me what you think."',
       'Bea: "I\'ve got the signboard ready by my rollator. Tap Go Meet below and I\'ll point you to the next neighbor."',
       'Bea: "Once all 5 of us have met, Celeste\'s easel is painted, and Rook\'s speaker is checked, tap \'Open Block Party!\' right below."',
       'Bea: "Boeddeker Park is %s, if you ever want a bench and some trees."',

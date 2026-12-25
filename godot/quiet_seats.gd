@@ -56,27 +56,7 @@ func setup(owner_game: Node) -> void:
 		var people: Array[Node3D] = []
 		for i in range(2):
 			var person: Node3D = game.make_person_node("QuietVisitor%d"%i,Color("d89669") if i==0 else Color("7fadd3"),Color("8f624b") if i==0 else Color("c18d6b"),Color("343135"),1.55,false)
-			person.get_node("GroundRing").hide()
-			# Seated hip at 0.50m; feet stay on ground. Static original poses.
-			for part in person.get_children():
-				if part is Node3D and part.name not in ["GroundRing","LeftLeg","RightLeg","LeftShoe","RightShoe"]:
-					part.position.y -= 0.151
-			for side in ["Left","Right"]:
-				var shin := person.get_node(side+"Leg") as MeshInstance3D
-				shin.scale.y = 0.407 / (shin.mesh as CylinderMesh).height
-				shin.position = Vector3(shin.position.x,0.2965,0.24)
-				person.get_node(side+"Shoe").position.z = 0.28
-				var thigh := MeshInstance3D.new()
-				thigh.name = side+"Thigh"
-				var mesh := ROUND.cylinder()
-				mesh.top_radius = 0.08
-				mesh.bottom_radius = 0.08
-				mesh.height = 0.26
-				thigh.mesh = mesh
-				thigh.position = Vector3(shin.position.x,0.58,0.12)
-				thigh.rotation.x = PI*0.5
-				thigh.material_override = game.person_material(Color("304248"))
-				person.add_child(thigh)
+			sit(game,person)
 			group.add_child(person)
 			people.append(person)
 		guests.append(people)
@@ -97,6 +77,29 @@ func setup(owner_game: Node) -> void:
 			stripe.material_override = game.person_material(Color("f4e2ad"))
 			cushion.add_child(stripe)
 	update_world()
+
+## Seated hip at 0.50m for a 1.55m person; feet stay on the ground.
+static func sit(owner_game: Node, person: Node3D) -> void:
+	person.get_node("GroundRing").hide()
+	for part in person.get_children():
+		if part is Node3D and part.name not in ["GroundRing","LeftLeg","RightLeg","LeftShoe","RightShoe"]:
+			part.position.y -= 0.151
+	for side in ["Left","Right"]:
+		var shin := person.get_node(side+"Leg") as MeshInstance3D
+		shin.scale.y = 0.407 / (shin.mesh as CylinderMesh).height
+		shin.position = Vector3(shin.position.x,0.2965,0.24)
+		person.get_node(side+"Shoe").position.z = 0.28
+		var thigh := MeshInstance3D.new()
+		thigh.name = side+"Thigh"
+		var mesh := ROUND.cylinder()
+		mesh.top_radius = 0.08
+		mesh.bottom_radius = 0.08
+		mesh.height = 0.26
+		thigh.mesh = mesh
+		thigh.position = Vector3(shin.position.x,0.58,0.12)
+		thigh.rotation.x = PI*0.5
+		thigh.material_override = owner_game.person_material(Color("304248"))
+		person.add_child(thigh)
 
 func choice() -> String:
 	if not game.block_opened: return ""

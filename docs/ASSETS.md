@@ -111,3 +111,7 @@ Godot `quiet_seats.gd` supplies original static seated poses, anonymous fictiona
 ### Original historical election map
 
 `godot/voting_story.gd` draws an original schematic paper map from two published polling-site address pins and existing Eddy centerlines, with original palette/check marks and a carried folio. Native text carries the full source/address distinctions. `godot/data/voting_places.json` is derived offline by `scripts/build-voting-places.mjs`; no official logos, event artwork, ballots or real-person preferences are copied. See `docs/ELECTION_STORY_SOURCES.md`.
+
+### The gathering, its photo and the piano (Godot, 2026-12-24)
+
+`godot/party_guests.gd`, `godot/keepsake_picture.gd`, `godot/piano_street.gd` and `godot/piano_hill.gd` build everything from original low-poly shapes at run time: seven anonymous block guests, the photo's backdrop, an upright piano and an invented hill that depicts no real street, building or person. `godot/piano_sound.gd` synthesizes the wheels, bumps, Rook's knocks and the last chord from sine waves and noise. No image, model, recording or melody was taken from anywhere. Project MIT original-asset terms apply.

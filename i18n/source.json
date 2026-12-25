@@ -3298,13 +3298,14 @@
       "addressee": "player"
     },
     {
-      "msgid": "Bea: \"Welcome to Turk & Taylor! Greet all 5 neighbors, add 3 mural motifs, and run Rook's soundcheck to open our block.\"",
+      "msgid": "Bea: \"Welcome to Turk & Taylor! I'm throwing a block party. One Long Table, or an Open Floor to dance on? Meet the neighbors, then tell me what you think.\"",
       "paths": [
         "characters.NEIGHBOR_LINES.bea.before[0]"
       ],
       "placeholders": "",
-      "length": "sentence",
-      "speaker": "Bea"
+      "length": "paragraph",
+      "speaker": "Bea",
+      "addressee": "player"
     },
     {
       "msgid": "Bea: \"You brought our lights back! The whole crew is cheering for you. Our block is glowing again.\" Take a walk under the lights, or End story to return to your afternoon.",
