@@ -2,7 +2,7 @@
 
 ## The party has people in it, and a piano to take home · December 24, 2026
 
-On `main`, not published. The creator asked for whatever would make the game better, in the one app and on the one branch. Two things were chosen: the payoff the game already promised, and one new thing to do with your hands.
+On `main`. The creator approved publishing it on December 24, 2026, before the long 3D browser suite had finished. The creator asked for whatever would make the game better, in the one app and on the one branch. Two things were chosen: the payoff the game already promised, and one new thing to do with your hands.
 
 **The party.** Opening the gathering used to light an empty table.
 
