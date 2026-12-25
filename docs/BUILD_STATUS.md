@@ -2,7 +2,7 @@
 
 ## A clear street in the 3/4 view · December 25, 2026
 
-On `main`, not published. The creator always felt a shadow of buildings on the screen, and that the characters did not come out clean in the 3/4 view. Both were real.
+The creator approved publishing this on December 25, 2026. The creator always felt a shadow of buildings on the screen, and that the characters did not come out clean in the 3/4 view. Both were real.
 
 - **The shadow.** A building between the camera and the player was redrawn as a 22% tan, see-through block. The player is behind one almost everywhere on Turk Street, so the haze lay over the street, the people and their names. That building is now lowered to a kerb-high footprint in a quiet version of its own colors (`CUTAWAY_SHADER_CODE` in `godot/main.gd`). Which buildings count as in the way has not changed.
 - **People.** Everyone has a thin pale edge in the 3/4 view, so a dark coat reads against a dark road. It costs about 50 more draw calls a frame. Eye level and the party photo draw none.
