@@ -476,7 +476,8 @@ var target := Vector3(65, 0, -12)
 var view_size := 250.0
 var wall_material: StandardMaterial3D
 var chosen_material: StandardMaterial3D
-var cutaway_material: StandardMaterial3D
+var cutaway_material: ShaderMaterial
+var person_edge_material: ShaderMaterial
 var controls: GridContainer
 var next_hint_control: Button
 var map_control: Button
@@ -1154,6 +1155,61 @@ void fragment() {
 	ALBEDO = mix(COLOR.rgb, COLOR.rgb * 0.42, glass * night_glow);
 	ROUGHNESS = 1.0;
 	EMISSION = COLOR.rgb * lit * night_glow * 0.9;
+}
+"""
+
+# A building between the camera and someone: lowered to its kerb-high footprint, so nothing hangs over the street or
+# tints the people in it. Heights above the kerb keep a trace of their order, or the roof and its trim would fight.
+const CUTAWAY_SHADER_CODE := """
+shader_type spatial;
+render_mode cull_disabled;
+const float KERB = 0.12;
+uniform vec3 floor_color : source_color = vec3(0.45, 0.47, 0.43);
+void vertex() {
+	float y = (MODEL_MATRIX * vec4(VERTEX, 1.0)).y;
+	VERTEX.y -= max(y - KERB, 0.0) * 0.999;
+}
+void fragment() {
+	ALBEDO = mix(COLOR.rgb, floor_color, 0.72);
+	ROUGHNESS = 1.0;
+}
+"""
+
+# A thin pale edge around each person in the 3/4 view, so a dark coat still reads against a dark road. It is the body's own
+# shape, grown a little and set back behind it, so it shows only outside the whole figure. Eye level draws none.
+const PERSON_EDGE_SHADER_CODE := """
+shader_type spatial;
+render_mode unshaded, cull_front, skip_vertex_transform;
+const float WIDTH = 0.055;
+const float BEHIND = 0.55;
+void vertex() {
+	float map_view = PROJECTION_MATRIX[3][3];
+	vec3 out_dir = normalize(mat3(MODELVIEW_MATRIX) * NORMAL);
+	vec3 at = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz + out_dir * WIDTH;
+	at.z -= BEHIND;
+	VERTEX = at * map_view;
+	NORMAL = out_dir;
+}
+void fragment() {
+	ALBEDO = vec3(1.0, 0.95, 0.82);
+}
+"""
+
+# Overhead contact wires: in the 3/4 view they keep their place on screen but take the depth of the street under them, so they
+# pass behind people instead of across them. The span wires above them, and eye level, are drawn as they are.
+const WIRE_SHADER_CODE := """
+shader_type spatial;
+render_mode cull_disabled, skip_vertex_transform;
+void vertex() {
+	float y = (MODEL_MATRIX * vec4(VERTEX, 1.0)).y;
+	VERTEX = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	NORMAL = normalize(mat3(MODELVIEW_MATRIX) * NORMAL);
+	float contact = 1.0 - smoothstep(5.9, 6.3, y);
+	VERTEX.z -= PROJECTION_MATRIX[3][3] * contact * max(y - 0.3, 0.0) / max(INV_VIEW_MATRIX[2].y, 0.2);
+}
+void fragment() {
+	ALBEDO = COLOR.rgb;
+	ROUGHNESS = 1.0;
 }
 """
 
@@ -2028,6 +2084,8 @@ func apply_device_pixel_ratio() -> float:
 		dpr = clampf(DisplayServer.screen_get_scale(), 1.0, 4.0)
 	if get_tree() != null and get_tree().root != null and dpr > 1.01:
 		get_tree().root.content_scale_factor = dpr
+	if get_tree() != null and get_tree().root != null and dpr >= 2.0:
+		get_tree().root.msaa_3d = Viewport.MSAA_2X # Fine pixels hide the steps, and phones have the slower graphics.
 	return dpr
 
 func _ready() -> void:
@@ -2045,7 +2103,8 @@ func _ready() -> void:
 	load_lidar_data()
 	wall_material = material(Color("c4b6a1"))
 	chosen_material = material(Color("75bbb2"))
-	cutaway_material = translucent_material(Color(0.77, 0.71, 0.63, 0.22))
+	cutaway_material = shader_material(CUTAWAY_SHADER_CODE)
+	person_edge_material = shader_material(PERSON_EDGE_SHADER_CODE)
 	var palette: Array[Color] = [
 		Color("cf6d51"), # Brick Terracotta
 		Color("dfb360"), # Warm Golden Ochre
@@ -3634,6 +3693,9 @@ func make_person_node(node_name: String, coat: Color, skin: Color, hair: Color, 
 	cap.position = Vector3(0.0, total_height - cap_h * 0.5, -0.01)
 	cap.material_override = person_material(hair)
 	root_node.add_child(cap)
+	for part in root_node.get_children():
+		if part is MeshInstance3D and part != ring:
+			part.material_override.next_pass = person_edge_material
 	return root_node
 
 func animate_person_node(p_node: Node3D, phase: float, stride_amt: float, gesture_amt: float) -> void:
@@ -4396,6 +4458,31 @@ func build_street_life_decor() -> void:
 
 	add_child(decor_root)
 
+## Where people stand: the five neighbors' own places and the room the gathering takes up.
+func people_ground_points() -> Array[Vector2]:
+	var points: Array[Vector2] = []
+	for n in neighbors:
+		points.append(Vector2(n.pos.x, n.pos.z))
+	var site := compute_gathering_layout_site()
+	var along: Vector2 = site.tangent
+	var across := Vector2(-along.y, along.x)
+	for x in range(-6, 7):
+		for z in [-1.8, -0.4, 1.0]:
+			points.append(site.center + along * float(x) + across * z)
+	return points
+
+## Whether a pair of poles here, or the wire between their tops, would cross anyone in the 3/4 view the game opens in.
+## That view looks down evenly, so anything a metre up lands on screen one metre further away along both x and z.
+func poles_cross_people(pl: Vector2, pr: Vector2, people: Array[Vector2]) -> bool:
+	var up := -Vector2(CAMERA_OFFSET.x, CAMERA_OFFSET.z) / CAMERA_OFFSET.y
+	var tall := up * PLAYER_HEIGHT_M * CHARACTER_VISUAL_SCALE
+	for at in people:
+		for line in [[pl, pl + up * 7.0], [pr, pr + up * 7.0], [pl + up * TROLLEY_SPAN_HEIGHT_M, pr + up * TROLLEY_SPAN_HEIGHT_M]]:
+			var near := Geometry2D.get_closest_points_between_segments(at, at + tall, line[0], line[1])
+			if near[0].distance_to(near[1]) < 0.8:
+				return true
+	return false
+
 ## Muni trolleybus overhead: a contact-wire pair above the travel lanes of Turk and Eddy, span
 ## wires and hangers between sidewalk poles every ~30 m. The 31 Balboa trolleybus runs through
 ## the Tenderloin on these streets (inbound on Eddy, outbound on Turk between Larkin and Mason;
@@ -4415,6 +4502,7 @@ func build_muni_overhead_lines() -> void:
 	var pole_col := Color("3b4744")
 	var wire_col := Color("1f2427")
 	var area: Rect2=(power_place.legacy_bounds if power_place != null else walk_bounds).grow(-6.0)
+	var people := people_ground_points()
 	for street in street_ways:
 		if not TROLLEY_STREET_NAMES.has(String(street.get("name", ""))):
 			continue
@@ -4460,6 +4548,11 @@ func build_muni_overhead_lines() -> void:
 						break
 				if near_ix:
 					continue
+				var spaced := s
+				for step in [0.0, 2.0, -2.0, 4.0, -4.0, 6.0, -6.0, 8.0, -8.0, 10.0, -10.0, 12.0, -12.0]:
+					if not poles_cross_people(spaced + t * step + n * TROLLEY_POLE_OFFSET_M, spaced + t * step - n * TROLLEY_POLE_OFFSET_M, people):
+						s = spaced + t * step
+						break
 				var pl := s + n * TROLLEY_POLE_OFFSET_M
 				var pr := s - n * TROLLEY_POLE_OFFSET_M
 				if building_containing_point(pl) != "" or building_containing_point(pr) != "":
@@ -4491,7 +4584,7 @@ func build_muni_overhead_lines() -> void:
 	var wires := MeshInstance3D.new()
 	wires.name = "TrolleyWires"
 	wires.mesh = wire_st.commit()
-	wires.material_override = vertex_color_material()
+	wires.material_override = shader_material(WIRE_SHADER_CODE)
 	lines_root.add_child(wires)
 	add_child(lines_root)
 
@@ -7470,6 +7563,13 @@ func player_overlay_rect() -> Rect2:
 		bounds = bounds.merge(label_rect.grow(float(player_nameplate.outline_size)))
 	return bounds.grow(4.0)
 
+func person_screen_rect(node: Node3D, height: float) -> Rect2:
+	var bounds := Rect2(camera.unproject_position(node.global_position), Vector2.ZERO)
+	for x in [-0.35, 0.35]:
+		for y in [0.0, height]:
+			bounds = bounds.expand(camera.unproject_position(node.to_global(Vector3(x, y, 0.0))))
+	return bounds
+
 ## Keep full-size text clear of the player without moving anyone's camera.
 ## An empty result uses the existing queued reward / scrollable Info paths.
 func fit_overlay_around_player(wanted: Rect2, area: Rect2, extra_blocked: Rect2 = Rect2()) -> Rect2:
@@ -8266,6 +8366,12 @@ func material(color: Color) -> StandardMaterial3D:
 	result.albedo_color = color
 	result.roughness = 1.0
 	result.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return result
+
+func shader_material(code: String) -> ShaderMaterial:
+	var result := ShaderMaterial.new()
+	result.shader = Shader.new()
+	result.shader.code = code
 	return result
 
 func translucent_material(color: Color) -> StandardMaterial3D:
@@ -14946,6 +15052,10 @@ func update_readable_scene_labels() -> void:
 	var play_area := play_area_rect()
 	var target_xz := Vector2(target.x, target.z)
 	var eye_level := street_view_active()
+	# Beside a neighbor, the easel's or the speaker's name goes under the two of you, not across your faces.
+	var together := Rect2()
+	if not eye_level and talk_prompt_node != null and talk_prompt_node.visible and talk_prompt_neighbor >= 0:
+		together = player_overlay_rect().merge(person_screen_rect(neighbor_nodes[talk_prompt_neighbor], 1.70))
 	for label in ordered_scene_labels():
 		if not is_instance_valid(label) or not label.is_inside_tree():
 			continue
@@ -14978,6 +15088,10 @@ func update_readable_scene_labels() -> void:
 		# A point on the eye's camera plane has no screen position; it is behind for this purpose.
 		var caption_center := Vector2.ZERO if caption_behind else camera.unproject_position(at)
 		var rect := Rect2(caption_center - caption_size * 0.5, caption_size)
+		if label.name == "MuralBoardLabel" or label.name == "RookSpeakerLabel":
+			var drop := together.end.y - rect.position.y if together.has_area() and rect.intersects(together) else 0.0
+			label.offset.y = -drop
+			rect.position.y += drop
 		var shown := not caption_behind and play_area.encloses(rect)
 		if label.name == "TimePortalLabel":
 			shown = false # Combined with the hub caption in the close view.

@@ -68,6 +68,7 @@ func add_guest(layout: int, who: int, seat: Node3D, yaw: float, at: Vector3) -> 
 	body.name = "BlockGuest%d" % who
 	body.mesh = bake(person)
 	body.material_override = game.vertex_color_material()
+	body.material_override.next_pass = game.person_edge_material
 	person.free()
 	(game.layout_table_node if layout == 0 else game.layout_floor_node).add_child(body)
 	guests[layout].append({"node": body, "seat": seat, "yaw": yaw, "at": at, "dances": at, "aside": at, "phase": float(who) * 1.37})

@@ -3373,6 +3373,7 @@ func run() -> void:
 	await preload("res://tests/save_and_walk_checks.gd").verify(self,study,saved_m4_json,true)
 	await preload("res://tests/party_checks.gd").verify(self,study,saved_m4_json)
 	await preload("res://tests/piano_checks.gd").verify(self,study,saved_m4_json)
+	await preload("res://tests/clear_view_checks.gd").verify(self,study)
 	preload("res://tests/round_mesh_checks.gd").verify(self,study)
 	study.clear_godot_save()
 	study.clear_godot_settings()

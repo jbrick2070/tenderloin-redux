@@ -7,6 +7,7 @@ Standing constraints are unchanged: `build-tenderloin-redux` stays PAUSED, no pa
 State: on `main` and published on December 24, 2026 (run 51718073866 on `df8a4df`). `docs/BUILD_STATUS.md` has what changed and what was checked. Things to know before touching it:
 - `neighbors[i].pos` moves. While the gathering is open the five neighbors are at it; `party_guests.homes` has their own places, and `call_over(i)` brings Celeste to the easel or Rook to the speaker.
 - Published December 25, 2026 (run 51792099392 on `23845bc`): guests no longer stand in front of what hosting puts at the party (`ASIDE` and `FRONT_SEATS` in `godot/party_guests.gd`). Anything new placed there belongs in `floor_in_use()` and in the `nothing_hidden` check.
+- On `main` since December 25, 2026, not published: buildings in the way are lowered to footprints instead of turning see-through, people have a pale edge in the 3/4 view, and poles, wires and two captions keep off them (`godot/tests/clear_view_checks.gd`). Do not bring back a translucent cutaway: it was the "shadow of buildings" the creator kept seeing.
 - `party_guests.settle()` ends the walk-in at once. Tests that open the block for some other reason should call it.
 - The piano's rules are in `godot/piano_push.gd` and can be simulated without a scene; `godot/tests/piano_checks.gd` plays them with six kinds of player.
 - A phone that has sent any key counts as one with a keyboard, so a browser test of phone wording must start by tapping.

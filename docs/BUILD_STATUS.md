@@ -1,5 +1,19 @@
 # Build status
 
+## A clear street in the 3/4 view · December 25, 2026
+
+On `main`, not published. The creator always felt a shadow of buildings on the screen, and that the characters did not come out clean in the 3/4 view. Both were real.
+
+- **The shadow.** A building between the camera and the player was redrawn as a 22% tan, see-through block. The player is behind one almost everywhere on Turk Street, so the haze lay over the street, the people and their names. That building is now lowered to a kerb-high footprint in a quiet version of its own colors (`CUTAWAY_SHADER_CODE` in `godot/main.gd`). Which buildings count as in the way has not changed.
+- **People.** Everyone has a thin pale edge in the 3/4 view, so a dark coat reads against a dark road. It costs about 50 more draw calls a frame. Eye level and the party photo draw none.
+- **Wires and poles.** The overhead contact wires pass behind people instead of across them. The schematic pole pairs step along the street where a pole or its span wire would cross a neighbor or the gathering.
+- **Captions.** Beside Celeste or Rook, the easel's and the speaker's names go under the two of you, not across your faces.
+- **Edges.** 3D edges are smoothed, 4x on ordinary screens and 2x where the device pixel ratio is 2 or more. Nothing was smoothed before.
+
+**Verification** — the native Godot 4.7.2 suite with the new `godot/tests/clear_view_checks.gd`, 850 Node tests and `npm run check`. With the poles and captions put back as they were, the new checks fail. Before and after pictures were compared at the five neighbors, both sizes, evening, a turned camera, the party, the photo, eye level and six places farther west. In Chrome on an RTX 4060 laptop the median frame went from 4.2–4.8 ms to 5.0–5.2 ms at 390×844 with three device pixels per pixel, with no page errors. The package is 1,622,696 bytes.
+
+**Open** — the long 3D browser suite has not been run on this build. Not tried on a physical phone, so its frame rate there is not known. A building still changes in one step as you walk past it.
+
 ## The party has people in it, and a piano to take home · December 24, 2026
 
 The [Pages deployment](https://github.com/jbrick2070/tenderloin-redux/actions/runs/51718073866) published `df8a4df` from `main`, approved by the creator before the long 3D browser suite had finished. The creator asked for whatever would make the game better, in the one app and on the one branch. Two things were chosen: the payoff the game already promised, and one new thing to do with your hands.
