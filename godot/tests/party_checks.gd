@@ -24,6 +24,66 @@ static func pass_time(study: Node, seconds: float) -> void:
 static func at_table(study: Node, i: int) -> bool:
 	return study.neighbors[i].pos.distance_to(study.gathering_layouts_node.position) < 9.0
 
+static func screen_box(study: Node, points: Array) -> Rect2:
+	var box := Rect2(study.camera.unproject_position(points[0]), Vector2.ZERO)
+	for p in points: box = box.expand(study.camera.unproject_position(p))
+	return box
+
+static func corners(mesh: MeshInstance3D) -> Array:
+	var out: Array = []
+	for c in range(8): out.append(mesh.to_global(mesh.get_aabb().get_endpoint(c)))
+	return out
+
+## Later in the game hosting puts things among the guests. Nobody may stand in front of them.
+static func nothing_hidden(suite: SceneTree, study: Node) -> void:
+	var party: Node = study.party_guests
+	var turned: Array = [study.camera_yaw, study.camera_pitch_scale]
+	study.camera_yaw = 0.0 # The view everyone starts with; other checks may have turned it.
+	study.camera_pitch_scale = 1.0
+	for li in range(2):
+		for quiet in ["arc", "pairs"]:
+			ready_block(study)
+			study.choose_gathering_layout(["table", "floor"][li])
+			study.request_block_gathering()
+			party.settle()
+			study.epilogue_packing = true
+			study.hosting_order.assign(["stories", "pause", "beats", "art"])
+			study.hosting_results.assign([{"id": "stories", "value": "memory"}, {"id": "pause", "value": quiet}])
+			study.update_block_3d()
+			party.frame()
+			pass_time(study, 4.0)
+			await frames(suite, 2)
+			var place: Node3D = study.layout_table_node if li == 0 else study.layout_floor_node
+			var paper: MeshInstance3D = study.bea_invitation.papers[li]
+			suite.require(paper.is_visible_in_tree() and party.snapshot().guests >= 5, "the invitation is out and guests are still there")
+			var film: Array = []
+			for x in [-0.45, 0.45]:
+				for y in [0.5, 1.95]: film.append(place.to_global(study.helper_bench.worlds[li].position + Vector3(x, y, 0.0)))
+			var things: Array = [["invitation", corners(paper), 0.12], ["film display", film, 0.12]]
+			for person in study.quiet_seats.guests[li]:
+				var body: Array = []
+				for x in [-0.22, 0.22]:
+					for y in [0.3, 1.5]: body.append(place.to_global(person.position + Vector3(x, y, 0.0)))
+				things.append(["quiet visitor", body, 0.12])
+			for dish in study.shared_meal.dishes[li]: things.append(["shared dish", corners(dish), 0.6]) # A flat dish: boxes overlap by up to 55% on the near edge while the guest hides none of it.
+			var worst := {}
+			for moment in range(60): # Seated guests sway and dancers dance, so look for a while.
+				party.tick(0.4)
+				for guest in party.guests[li]:
+					if not guest.node.visible: continue
+					var near: float = study.camera.to_local(guest.node.global_position + Vector3.UP * 0.8).z
+					for thing in things:
+						var middle := Vector3.ZERO
+						for p in thing[1]: middle += p / float(thing[1].size())
+						if near < study.camera.to_local(middle).z: continue
+						var box := screen_box(study, thing[1])
+						var cover: float = screen_box(study, corners(guest.node)).intersection(box).get_area() / maxf(1.0, box.get_area())
+						if cover > thing[2]: worst["%s hides %d%% of the %s" % [guest.node.name, int(cover * 100.0), thing[0]]] = true
+			suite.require(worst.is_empty(), "guests leave what hosting put there in view: layout %d %s %s" % [li, quiet, worst.keys()])
+	study.camera_yaw = turned[0]
+	study.camera_pitch_scale = turned[1]
+	study.update_camera()
+
 static func verify(suite: SceneTree, study: Node, full: String) -> void:
 	var party: Node = study.party_guests
 	var homes: Array = party.homes.duplicate()
@@ -82,6 +142,7 @@ static func verify(suite: SceneTree, study: Node, full: String) -> void:
 			pass_time(study, party.WALK_S + 0.5)
 			for i in range(study.neighbors.size()): suite.require(study.neighbors[i].pos == homes[i] and study.neighbor_nodes[i].position == homes[i], "%s is home once packing starts: %s" % [study.neighbors[i].id, tag])
 			suite.require(is_equal_approx(study.player_visual.scale.y, study.CHARACTER_VISUAL_SCALE), "the player is their own size again: " + tag)
+	await nothing_hidden(suite, study)
 	# A reset in the middle of walking in must not leave anything waiting.
 	ready_block(study)
 	study.choose_gathering_layout("table")
@@ -97,4 +158,4 @@ static func verify(suite: SceneTree, study: Node, full: String) -> void:
 	study.startup_story_pending = false
 	study.last_story_chapter = int(study.current_chapter().num)
 	await frames(suite, 3)
-	print("PARTY_PASS:2layouts x2sizes/asked/arrive/card-waits/full/photo5/easel/load/home/reset/quiet/save")
+	print("PARTY_PASS:2layouts x2sizes/asked/arrive/card-waits/full/photo5/easel/load/home/nothing-hidden/reset/quiet/save")

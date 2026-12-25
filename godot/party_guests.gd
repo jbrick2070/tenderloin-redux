@@ -16,9 +16,12 @@ const SPOTS := {
 }
 ## Stools that block guests take: table back row, table street row, Open Floor. Quiet seats has first call on its own.
 const BACK_SEATS := [0, 3, 5, 7]
-const FRONT_SEATS := [1, 4, 6]
+const FRONT_SEATS := [0, 4, 6] # The second stool would hide Bea's invitation.
 const FLOOR_SEATS := [0, 2]
 const DANCERS := [Vector3(-0.2, 0.05, 0.85), Vector3(0.95, 0.05, 0.4), Vector3(2.0, 0.05, 0.8), Vector3(1.6, 0.05, -0.35), Vector3(-3.9, 0.05, 0.35)]
+## Hosting puts Bea's invitation, the film display and the shared dishes on the floor, and quiet seats behind it.
+## The dancers step to its two ends then, so nobody dances in front of something the player made.
+const ASIDE := [Vector3(-4.75, 0.05, 0.9), Vector3(-3.85, 0.05, 0.7), Vector3(1.95, 0.05, 0.95), Vector3(2.0, 0.05, 0.15), Vector3(-4.7, 0.05, -0.1)]
 const COATS := [Color("d9775f"), Color("4f8f9a"), Color("e0b04f"), Color("8c79b5"), Color("6fa676"), Color("c9688a"), Color("4d6f9e")]
 const SKINS := [Color("6f4a36"), Color("c89472"), Color("9a6748"), Color("e0b48f"), Color("7d5440"), Color("b57d58"), Color("543a2c")]
 const HAIRS := [Color("2a2523"), Color("cfc8b8"), Color("4b3527"), Color("231f22"), Color("8c5a34"), Color("39302b"), Color("1d1b1d")]
@@ -54,6 +57,7 @@ func setup(owner_game: Node) -> void:
 		who += 1
 	for i in range(DANCERS.size()):
 		add_guest(1, who, null, float(i) * 1.9, DANCERS[i])
+		guests[1][-1].aside = ASIDE[i]
 		who += 1
 	update_world()
 
@@ -66,7 +70,7 @@ func add_guest(layout: int, who: int, seat: Node3D, yaw: float, at: Vector3) -> 
 	body.material_override = game.vertex_color_material()
 	person.free()
 	(game.layout_table_node if layout == 0 else game.layout_floor_node).add_child(body)
-	guests[layout].append({"node": body, "seat": seat, "yaw": yaw, "at": at, "phase": float(who) * 1.37})
+	guests[layout].append({"node": body, "seat": seat, "yaw": yaw, "at": at, "dances": at, "aside": at, "phase": float(who) * 1.37})
 
 ## One mesh per guest, so a full table costs a handful of draw calls instead of twenty for each person.
 func bake(person: Node3D) -> ArrayMesh:
@@ -213,8 +217,18 @@ func tick(delta: float) -> void:
 	if here or moving > 0.0:
 		for i in range(homes.size()): tick_neighbor(i, delta, still)
 	if game.gathering_layouts_node.position.distance_to(game.target) > 90.0: return
+	var busy_floor := floor_in_use()
 	for guest in guests[layout_index()]:
-		if guest.node.visible: place_guest(guest, still)
+		if not guest.node.visible: continue
+		var goal: Vector3 = guest.aside if busy_floor else guest.dances
+		guest.at = goal if still else (guest.at as Vector3).move_toward(goal, delta * 2.2)
+		place_guest(guest, still)
+
+func floor_in_use() -> bool:
+	if game.quiet_seats != null and not game.quiet_seats.choice().is_empty(): return true
+	for part in [game.bea_invitation, game.helper_bench, game.shared_meal]:
+		if part != null and part.worlds[1].visible: return true
+	return false
 
 ## At the table the player is one of the group, not a giant beside it.
 func size_player(delta: float) -> void:

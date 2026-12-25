@@ -23,7 +23,9 @@ The [Pages deployment](https://github.com/jbrick2070/tenderloin-redux/actions/ru
 
 **Verification** — 850 Node tests and `npm run check`; the native Godot 4.7.2 suite, with new checks in `godot/tests/party_checks.gd` and `godot/tests/piano_checks.gd`. `npm run godot:piano` plays the whole hill in Chrome with key presses at 1100×760 and two emulated touches at 390×667: 114 seconds each, median frame 8.3 ms on the creator's PC, no page errors, save unchanged. The party was opened, answered, photographed and left for Celeste's panel in Chrome at both sizes. The package is 1,620,584 bytes, under the 2 MiB cap.
 
-The long 3D browser suite (`npm run godot:browser`) was still running on this build when it was committed. Its result is added here when it ends.
+**The long 3D browser suite** ended after the release and found one fault in it. A dancer stood in front of Bea's paper invitation on the Open Floor, and a seated guest covered about a third of it at the Long Table. That is fixed on `main` and **not published yet**. The guest now takes the next free stool along, and the dancers step to the two ends of the floor once hosting has put anything out there. A new check in `godot/tests/party_checks.gd` measures what guests hide over their whole sway, and it fails on the published version.
+
+How the suite was run: its three main sizes passed on the published build. It stopped at the invitation, so the parts after that were run on the fixed build, resumed from the same run's save, in several pieces. All of them passed. One Power Story case failed once while the native suite ran beside it, and passed twice alone. So this is every part of the suite, but not one uninterrupted run on one build.
 
 **Live check** — on the [published 3D game](https://jbrick2070.github.io/tenderloin-redux/), Chrome opened the party, answered Bea, took the photo and pushed the piano home (116 and 115 seconds) at 1100×760 and 390×667 with no page errors. The served package is the tested size, 1,620,584 bytes, at both the root and `/godot/`. The classic, 2D and Field Guide pages load.
 
