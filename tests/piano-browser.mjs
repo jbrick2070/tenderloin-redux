@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ? pathToFileURL(process.env.PLAYWRIGHT_MODULE).href : 'playwright');
-const base = 'http://127.0.0.1:' + (process.env.GODOT_PORT || 4174) + '/';
+const base = process.env.PIANO_BASE || 'http://127.0.0.1:' + (process.env.GODOT_PORT || 4174) + '/'; // PIANO_BASE plays a published copy.
 const KEY = 'tenderloin-redux.godot.save.v1';
 const PACKING = JSON.stringify({ schema: 'tenderloin-redux.godot.save', version: 1, save_seq: 4, active_motif: 'sun', blackhawk_discovered: false, block_opened: true, celeste_talk_count: 0,
   civic: { draft: { format: 'circle', notes: 'themes', topic: 'repairs' }, phase: 'idle', result: null }, discovered_surprises: [], district_boundary_visible: true,

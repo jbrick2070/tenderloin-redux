@@ -4,12 +4,12 @@
 
 Standing constraints are unchanged: `build-tenderloin-redux` stays PAUSED, no paid reviews, `public/` (browser 0.12.0) frozen, `[skip ci]` commits, no deployment without the creator's authorization, the 2 MiB PCK cap. The creator decided on December 24 that there is one app and one branch, `main`, and no outside testers.
 
-State: on `main`, not published. `docs/BUILD_STATUS.md` has what changed and what was checked. Things to know before touching it:
+State: on `main` and published on December 24, 2026 (run 51718073866 on `df8a4df`). `docs/BUILD_STATUS.md` has what changed and what was checked. Things to know before touching it:
 - `neighbors[i].pos` moves. While the gathering is open the five neighbors are at it; `party_guests.homes` has their own places, and `call_over(i)` brings Celeste to the easel or Rook to the speaker.
 - `party_guests.settle()` ends the walk-in at once. Tests that open the block for some other reason should call it.
 - The piano's rules are in `godot/piano_push.gd` and can be simulated without a scene; `godot/tests/piano_checks.gd` plays them with six kinds of player.
 - A phone that has sent any key counts as one with a keyboard, so a browser test of phone wording must start by tapping.
-- `npm run godot:serve`, then `npm run godot:piano` plays the hill in Chrome (`PIANO_SIZES`, `PIANO_TRACE=1`).
+- `npm run godot:serve`, then `npm run godot:piano` plays the hill in Chrome (`PIANO_SIZES`, `PIANO_TRACE=1`; `PIANO_BASE` plays a published copy).
 
 ## Earlier: 2D fork Phase 3 (side stories, surprises, landmarks) - November 1, 2026 UTC
 

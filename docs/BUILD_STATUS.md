@@ -2,7 +2,7 @@
 
 ## The party has people in it, and a piano to take home · December 24, 2026
 
-On `main`. The creator approved publishing it on December 24, 2026, before the long 3D browser suite had finished. The creator asked for whatever would make the game better, in the one app and on the one branch. Two things were chosen: the payoff the game already promised, and one new thing to do with your hands.
+The [Pages deployment](https://github.com/jbrick2070/tenderloin-redux/actions/runs/51718073866) published `df8a4df` from `main`, approved by the creator before the long 3D browser suite had finished. The creator asked for whatever would make the game better, in the one app and on the one branch. Two things were chosen: the payoff the game already promised, and one new thing to do with your hands.
 
 **The party.** Opening the gathering used to light an empty table.
 
@@ -24,6 +24,8 @@ On `main`. The creator approved publishing it on December 24, 2026, before the l
 **Verification** — 850 Node tests and `npm run check`; the native Godot 4.7.2 suite, with new checks in `godot/tests/party_checks.gd` and `godot/tests/piano_checks.gd`. `npm run godot:piano` plays the whole hill in Chrome with key presses at 1100×760 and two emulated touches at 390×667: 114 seconds each, median frame 8.3 ms on the creator's PC, no page errors, save unchanged. The party was opened, answered, photographed and left for Celeste's panel in Chrome at both sizes. The package is 1,620,584 bytes, under the 2 MiB cap.
 
 The long 3D browser suite (`npm run godot:browser`) was still running on this build when it was committed. Its result is added here when it ends.
+
+**Live check** — on the [published 3D game](https://jbrick2070.github.io/tenderloin-redux/), Chrome opened the party, answered Bea, took the photo and pushed the piano home (116 and 115 seconds) at 1100×760 and 390×667 with no page errors. The served package is the tested size, 1,620,584 bytes, at both the root and `/godot/`. The classic, 2D and Field Guide pages load.
 
 **Open** — not tried on a physical phone. The piano's sounds are checked by count and mix, not by ear. The 2D edition has neither change, apart from Bea's new first line.
 
