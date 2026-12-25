@@ -2,7 +2,7 @@
 
 ## A clear street in the 3/4 view · December 25, 2026
 
-The creator approved publishing this on December 25, 2026. The creator always felt a shadow of buildings on the screen, and that the characters did not come out clean in the 3/4 view. Both were real.
+The creator approved publishing this, and the [Pages deployment](https://github.com/jbrick2070/tenderloin-redux/actions/runs/51821834190) put `1b2f5a8` live on December 25, 2026. The creator always felt a shadow of buildings on the screen, and that the characters did not come out clean in the 3/4 view. Both were real.
 
 - **The shadow.** A building between the camera and the player was redrawn as a 22% tan, see-through block. The player is behind one almost everywhere on Turk Street, so the haze lay over the street, the people and their names. That building is now lowered to a kerb-high footprint in a quiet version of its own colors (`CUTAWAY_SHADER_CODE` in `godot/main.gd`). Which buildings count as in the way has not changed.
 - **People.** Everyone has a thin pale edge in the 3/4 view, so a dark coat reads against a dark road. It costs about 50 more draw calls a frame. Eye level and the party photo draw none.
@@ -13,6 +13,8 @@ The creator approved publishing this on December 25, 2026. The creator always fe
 **Verification** — the native Godot 4.7.2 suite with the new `godot/tests/clear_view_checks.gd`, 850 Node tests and `npm run check`. With the poles and captions put back as they were, the new checks fail. Before and after pictures were compared at the five neighbors, both sizes, evening, a turned camera, the party, the photo, eye level and six places farther west. In Chrome on an RTX 4060 laptop the median frame went from 4.2–4.8 ms to 5.0–5.2 ms at 390×844 with three device pixels per pixel, with no page errors. The package is 1,622,696 bytes.
 
 **The long 3D browser suite** passed on this package in one unbroken run of about two and a half hours, in Chrome on the RTX 4060 laptop, at 1100×760, 390×667 and 320×667 and the short and narrow screens, with no page errors and no outside requests. Its source fingerprints and package hash match `7dee5fd`.
+
+**Live check** — the served package is the tested size, 1,622,696 bytes, at the root and `/godot/`. Chrome opened both there at 1100×760 and an emulated 390×844, as a new player and with a save whose party is open, with no page errors. The pictures show the lowered building and the pale edges. The classic, 2D and Field Guide pages load.
 
 **Open** — not tried on a physical phone, so its frame rate there is not known. A building still changes in one step as you walk past it.
 
